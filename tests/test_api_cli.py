@@ -1,0 +1,338 @@
+import json
+import os
+import socket
+import stat
+import sys
+import threading
+import time
+from pathlib import Path
+
+import pytest
+import uvicorn
+from click.testing import CliRunner
+from fastapi.testclient import TestClient
+
+from labfactory.adapters.harness import Command, Turn
+from labfactory.api import create_app
+from labfactory.cli import main
+from labfactory.kernel.workspace import Workspace
+
+
+def bearer(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+def api(tmp_path):
+    app = create_app(tmp_path, schedule=False)
+    with TestClient(app) as client:
+        yield client, app, bearer((tmp_path / "factory.token").read_text().strip())
+
+
+def make_lab(client, headers, name="Bench Lab"):
+    response = client.post("/v1/labs", json={"name": name, "tokens": 5, "compute": 1}, headers=headers)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def test_web_root_serves_local_ui_and_docs_use_packaged_modules_guide(tmp_path):
+    app = create_app(tmp_path, schedule=False)
+    with TestClient(app, base_url="http://127.0.0.1:8765") as client:
+        token = (tmp_path / "factory.token").read_text().strip()
+        result = client.get("/")
+        assert result.status_code == 200
+        assert result.headers["cache-control"] == "no-store"
+        assert "frame-ancestors 'none'" in result.headers["content-security-policy"]
+        assert f'<meta name="lf-token" content="{token}">' in result.text
+        assert '<title>Lab Factory</title>' in result.text
+        assert client.get("/", headers={"Host": "example.com"}).status_code == 403
+        assert client.get("/", headers={"Origin": "null"}).status_code == 403
+        lab = make_lab(client, bearer(token))
+        directory = Path(lab["workspace_path"]) / "docs"
+        cli = CliRunner()
+        human = cli.invoke(main, ["docs", "modules"])
+        assert human.exit_code == 0
+        assert "# Modules" in human.output
+        assert human.output == (directory / "MODULES.md").read_text()
+        output = cli.invoke(main, ["docs", "modules", "--json"])
+        assert json.loads(output.output) == {"topic": "modules", "text": human.output}
+
+
+def test_provider_metadata_never_returns_values_and_factory_token_persists(tmp_path):
+    key = tmp_path / "factory.token"
+    app = create_app(tmp_path, schedule=False)
+    with TestClient(app) as client:
+        token = key.read_text().strip()
+        assert stat.S_IMODE(key.stat().st_mode) == 0o600
+        assert client.get("/v1/providers").status_code == 401
+        assert client.get("/v1/providers", headers=bearer("wrong")).status_code == 401
+        headers = bearer(token)
+        modal = client.get("/v1/providers", headers=headers).json()
+        assert modal == [{"name": "modal", "kind": "compute", "doc": "docs/compute/modal.md",
+                          "prices": {}, "env_keys": []}]
+        prices = {"demo": {"input_tokens": 2.5}}
+        put = client.put("/v1/providers/sample", headers=headers, json={
+            "kind": "model", "doc": "Model docs", "prices": prices, "env": {"MODEL_KEY": "synthetic-test-value"}
+        })
+        assert put.json() == {"name": "sample", "kind": "model", "doc": "Model docs",
+                              "prices": prices, "env_keys": ["MODEL_KEY"]}
+        listing = client.get("/v1/providers", headers=headers)
+        assert "synthetic-test-value" not in listing.text
+        bad = client.put("/v1/providers/sample", headers=headers, json={
+            "kind": "model", "env": {"INVALID-NAME": "synthetic-test-value"}
+        })
+        assert bad.status_code == 422
+        assert "synthetic-test-value" not in bad.text
+    with TestClient(create_app(tmp_path, schedule=False)) as client:
+        assert key.read_text().strip() == token
+        assert client.get("/v1/providers", headers=bearer(token)).status_code == 200
+
+
+def test_scoped_tokens_work_with_own_lab_and_cannot_write_factory_resources(api):
+    client, app, factory = api
+    one, two = [make_lab(client, factory, name) for name in ("First", "Second")]
+    lab1, lab2, pi1, pi2 = one["id"], two["id"], one["pi_agent_id"], two["pi_agent_id"]
+    path1, path2 = f"/v1/labs/{lab1}", f"/v1/labs/{lab2}"
+    agent = bearer(app.state.tokens.issue_agent(lab1, pi1))
+
+    assert client.get(path1, headers=agent).json()["name"] == "First"
+    assert client.get("/v1/providers", headers=agent).status_code == 200
+    assert client.get(path1 + "/usage", headers=agent).json() == {
+        "rows": [], "totals": {"tokens": 0, "compute": 0},
+        "by_agent": {pi1: {"tokens": 0, "compute": 0}}, "budget": {"tokens": 5, "compute": 1},
+    }
+    own_request = client.post(path1 + "/requests", headers=agent, json={
+        "kind": "compute", "amount": 2, "reason": "Batch evaluation",
+    }).json()
+    other_request = client.post(path2 + "/requests", headers=factory, json={
+        "kind": "tokens", "amount": 8, "reason": "Longer evaluation",
+    }).json()
+    assert [row["id"] for row in client.get("/v1/requests", headers=agent).json()] == [own_request["id"]]
+    assert len(client.get("/v1/requests", headers=factory).json()) == 2
+
+    violations = [
+        ("GET", "/v1/labs", None),
+        ("GET", path2, None),
+        ("GET", path2 + "/grants", None),
+        ("GET", path2 + "/usage", None),
+        ("GET", path2 + "/agents", None),
+        ("GET", path2 + "/modules", None),
+        ("GET", f"/v1/agents/{pi2}/events", None),
+        ("GET", f"/labs/{lab2}/m/home/", None),
+        ("POST", f"/v1/agents/{pi2}/messages", {"body": "out of scope"}),
+        ("POST", f"/v1/agents/{pi2}/close", None),
+        ("POST", path2 + "/agents", {"kind": "session", "task": "wrong lab"}),
+        ("POST", "/v1/labs", {"name": "wrong scope"}),
+        ("PATCH", path1, {"state": "paused"}),
+        ("PATCH", path1, {"state": "stopped"}),
+        ("PATCH", path1, {"state": "active"}),
+        ("PUT", "/v1/providers/sample", {"kind": "model"}),
+        ("POST", path1 + "/grants", {"envelope": "compute", "amount_usd": 2}),
+        ("POST", "/v1/requests/" + own_request["id"] + "/decision", {"status": "approved"}),
+    ]
+    for method, path, payload in violations:
+        assert client.request(method, path, headers=agent, json=payload).status_code == 403, (method, path)
+
+    approval = client.post("/v1/requests/" + own_request["id"] + "/decision",
+                           headers=factory, json={"status": "approved", "note": "Go ahead."})
+    assert approval.json()["status"] == "approved"
+    grants = client.get(path1 + "/grants", headers=agent).json()
+    assert grants["budget"] == {"tokens": 5, "compute": 3}
+    assert grants["grants"][-1]["request_id"] == own_request["id"]
+    assert client.post("/v1/requests/" + own_request["id"] + "/decision",
+                       headers=factory, json={"status": "approved"}).status_code == 409
+    assert client.post("/v1/requests/" + other_request["id"] + "/decision",
+                       headers=factory, json={"status": "denied"}).json()["status"] == "denied"
+    with TestClient(create_app(app.state.store.data_dir, schedule=False)) as inspector:
+        rows = inspector.portal.call(inspector.app.state.store.rows,
+                                     'SELECT "from", body FROM message WHERE to_agent_id = ?', (pi1,))
+    assert rows == [{"from": "system", "body": "Your compute request for $2 was approved. Go ahead."}]
+
+
+def test_workspace_static_modules_transcripts_and_messages(api, tmp_path):
+    client, app, factory = api
+    lab = make_lab(client, factory)
+    lab_id, pi = lab["id"], lab["pi_agent_id"]
+    workspace = Workspace(lab["workspace_path"])
+    lab_path = f"/v1/labs/{lab_id}"
+    events = f"/v1/agents/{pi}/events"
+    assert set(path.name for path in (workspace.path / "docs").iterdir()) == {
+        "LF.md", "MODULES.md", "ADAPTERS.md", "compute",
+    }
+    assert (workspace.path / "docs/compute/modal.md").is_file()
+    assert "lf session spawn" in (workspace.agent_dir(pi) / "BOT.md").read_text()
+    assert "modules/home/index.html" in (workspace.agent_dir(pi) / "BOT.md").read_text()
+    assert workspace._git("status", "--porcelain") == ""
+
+    assert client.get(events, headers=factory).json() == []
+    workspace.append_event(pi, {"type": "text", "text": "Evidence"})
+    assert client.get(events, headers=factory).json() == [{"type": "text", "text": "Evidence"}]
+    inbox = f"/v1/agents/{pi}/messages"
+    assert client.post(inbox, headers=factory, json={"body": "Hi", "deliver_at": 0}).json()["deliver_at"] == 0
+    assert client.post(inbox, headers=factory, json={
+        "body": "Hi", "deliver_at": 0, "delay_seconds": 1
+    }).status_code == 422
+
+    modules = lab_path + "/modules"
+    listing = client.get(modules, headers=factory)
+    assert listing.json()[0]["name"] == "home"
+    frame_token = listing.headers["x-lf-module-token"]
+    static = f"/labs/{lab_id}/m/home/"
+    frame = client.get(static)
+    assert frame.status_code == 200
+    assert "sandbox allow-scripts;" in frame.headers["content-security-policy"]
+    read = client.get(lab_path + "/usage", headers={**bearer(frame_token), "Origin": "null"})
+    assert read.status_code == 200
+    assert read.headers["access-control-allow-origin"] == "null"
+    assert client.get(lab_path).status_code == 200
+    assert client.post(inbox, json={"body": "Module cannot write"}).status_code == 403
+    assert client.delete(modules + "/home", headers=factory).status_code == 422
+    created = client.post(modules, headers=factory, json={"name": "report", "kind": "static", "entry": "site.html"})
+    assert created.status_code == 201
+    assert client.get(f"/labs/{lab_id}/m/report/").status_code == 200
+    assert client.get(f"/labs/{lab_id}/m/report/site.html").status_code == 200
+    private = tmp_path / "outside.txt"
+    private.write_text("not a module file")
+    (workspace.module_dir("report") / "outside.txt").symlink_to(private)
+    assert client.get(f"/labs/{lab_id}/m/report/outside.txt").status_code == 404
+    assert client.delete(modules + "/report", headers=factory).json() == {"name": "report", "removed": True}
+    assert client.get(f"/labs/{lab_id}/m/report/").status_code == 404
+
+    assert client.post(f"/v1/agents/{pi}/close", headers=factory).json()["state"] == "closed"
+    response = client.get(events + "?stream=1", headers=factory)
+    assert response.headers["content-type"].startswith("text/event-stream")
+    assert 'data: {"type": "text", "text": "Evidence"}' in response.text
+    assert client.post(inbox, headers=factory, json={"body": "Closed"}).status_code == 409
+    assert client.get(events, headers=bearer(app.state.tokens.issue_agent(lab_id, pi))).status_code == 401
+
+
+@pytest.fixture
+def live_api(tmp_path, monkeypatch):
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    url = f"http://127.0.0.1:{sock.getsockname()[1]}"
+    app = create_app(tmp_path, api_url=url, schedule=False)
+    server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
+    thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+    thread.start()
+    try:
+        deadline = time.monotonic() + 10
+        while not server.started and thread.is_alive() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert server.started
+        monkeypatch.setenv("LF_API_URL", url)
+        monkeypatch.setenv("LF_DATA_DIR", str(tmp_path))
+        for name in ("LF_TOKEN", "LF_LAB_ID", "LF_AGENT_ID"):
+            monkeypatch.delenv(name, raising=False)
+        yield app
+    finally:
+        server.should_exit = True
+        thread.join(timeout=10)
+        sock.close()
+        assert not thread.is_alive()
+
+
+def test_cli_commands_against_live_server(live_api, monkeypatch):
+    cli = CliRunner()
+
+    def run(*args, as_json=True):
+        result = cli.invoke(main, [*args, *(["--json"] if as_json else [])])
+        assert result.exit_code == 0, (result.output, result.exception)
+        return json.loads(result.output) if as_json else result.output
+
+    assert "Modal compute connector" in run("docs", "modal", as_json=False)
+    assert run("docs", "lf")["topic"] == "lf"
+    assert run("lab", "ls") == []
+    lab = run("lab", "create", "CLI Lab", "--tokens", "7", "--harness", "codex")
+    lab_id, pi = lab["id"], lab["pi_agent_id"]
+    assert "CLI Lab" in run("lab", "ls", as_json=False)
+    assert run("lab", "show", lab_id)["id"] == lab_id
+    assert run("lab", "pause", lab_id)["state"] == "paused"
+    assert run("lab", "resume", lab_id)["state"] == "active"
+    assert run("lab", "fund", "tokens", "4", "--lab", lab_id)["amount_usd"] == 4
+    assert run("budget", "show", lab_id)["budget"]["tokens"] == 11
+    assert run("provider", "ls")[0]["name"] == "modal"
+    monkeypatch.setenv("DEMO_KEY", "test-value")
+    assert run("provider", "connect", "example", "--kind", "model", "--env", "DEMO_KEY")["env_keys"] == ["DEMO_KEY"]
+    assert "test-value" not in run("provider", "show", "example", as_json=False)
+    assert run("send", pi, "Hello from CLI")["body"] == "Hello from CLI"
+    assert run("logs", pi) == []
+
+    monkeypatch.setenv("LF_TOKEN", live_api.state.tokens.issue_agent(lab_id, pi))
+    monkeypatch.setenv("LF_LAB_ID", lab_id)
+    monkeypatch.setenv("LF_AGENT_ID", pi)
+    assert run("show")["name"] == "PI"
+    assert len(run("ls")) == 1
+    assert run("bot", "spawn", "Researcher", "--role", "Find references.")["parent_id"] == pi
+    session = run("session", "spawn", "run a baseline")
+    assert session["parent_id"] == pi and session["lab_id"] == lab_id and session["harness"] == "codex"
+    workspace = Path(lab["workspace_path"])
+    codex = live_api.state.harnesses["codex"]
+    for resume_id in (None, "thread-id"):
+        argv = codex.command(Turn("Run", workspace, workspace / "BOT.md", resume_id)).argv
+        assert "--full-auto" not in argv
+        assert "sandbox_workspace_write.network_access=true" in argv
+    monkeypatch.setenv("LF_TOKEN", live_api.state.tokens.issue_agent(lab_id, session["id"]))
+    monkeypatch.setenv("LF_AGENT_ID", session["id"])
+    child = run("session", "spawn", "check a comparison")
+    assert child["parent_id"] == session["id"]
+    assert run("wake", "--in", "30m")["deliver_at"] >= time.time() + 1795
+    assert run("usage")["budget"]["tokens"] == 11
+    assert run("module", "ls")[0]["name"] == "home"
+    assert run("module", "add", "links", "--kind", "url", "--source", "https://example.com")["name"] == "links"
+    assert run("module", "rm", "links")["removed"]
+    requested = run("request", "budget", "compute", "3", "--reason", "Another batch")
+    assert run("request", "ls")[0]["id"] == requested["id"]
+    denied = run("request", "budget", "compute", "5", "--reason", "Larger batch")
+    out = cli.invoke(main, ["request", "approve", requested["id"]])
+    assert out.exit_code == 1 and "HTTP 403" in out.output
+    assert run("close", child["id"])["state"] == "closed"
+
+    monkeypatch.delenv("LF_TOKEN")
+    assert run("request", "approve", requested["id"])["status"] == "approved"
+    assert run("request", "deny", denied["id"])["status"] == "denied"
+    assert run("lab", "stop")["state"] == "stopped"
+
+
+def test_background_scheduler_passes_scoped_cli_environment(tmp_path):
+    class Harness:
+        def command(self, turn):
+            return Command(("synthetic",))
+
+        def parse(self, line):
+            return [{"type": "text", "text": line}]
+
+    class Runner:
+        async def open(self, agent):
+            return agent
+
+        async def run(self, shell, argv, *, env):
+            self.env = env
+            yield "Test PI response"
+            yield 0
+
+        async def close(self, shell):
+            pass
+
+    runner = Runner()
+    api_url = "http://127.0.0.1:56789"
+    app = create_app(tmp_path, runner=runner, harnesses={"claude": Harness()}, api_url=api_url)
+    with TestClient(app) as client:
+        factory = bearer((tmp_path / "factory.token").read_text().strip())
+        lab = make_lab(client, factory)
+        pi = lab["pi_agent_id"]
+        assert client.post(f"/v1/agents/{pi}/messages", headers=factory, json={"body": "Hello"}).status_code == 201
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            events = client.get(f"/v1/agents/{pi}/events", headers=factory).json()
+            if any(event["type"] == "text" for event in events):
+                break
+            time.sleep(0.02)
+        else:
+            pytest.fail("No scheduler response")
+        assert runner.env["LF_LAB_ID"] == lab["id"]
+        assert runner.env["LF_AGENT_ID"] == pi
+        assert runner.env["LF_API_URL"] == api_url
+        assert str(Path(sys.executable).parent) in runner.env["PATH"].split(os.pathsep)
+        scope = app.state.tokens.read(runner.env["LF_TOKEN"])
+        assert (scope.kind, scope.lab_id, scope.agent_id) == ("lab", lab["id"], pi)

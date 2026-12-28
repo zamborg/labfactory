@@ -1,0 +1,668 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="lf-token" content="__LF_FACTORY_TOKEN__">
+<title>Lab Factory</title>
+<style>
+:root{color-scheme:light;--bg:#f6f7fb;--surface:#fff;--text:#182230;--muted:#546276;--line:#d9e0ea;--wash:#edf1f7;--blue:#235ad4;--blue-ink:#fff;--tint:#e6efff;--green:#17653e;--green-bg:#def4e8;--orange:#8a4a0e;--orange-bg:#fff0d9;--red:#a2283b;--shadow:0 1px 2px #14283c0a}
+:root[data-theme=dark]{color-scheme:dark;--bg:#111722;--surface:#19212d;--text:#e8edf5;--muted:#abb9cc;--line:#364459;--wash:#232e3e;--blue:#82aaff;--blue-ink:#121b2d;--tint:#253957;--green:#a3e3bc;--green-bg:#234133;--orange:#ffd19a;--orange-bg:#4b361d;--red:#ff9dad;--shadow:none}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,sans-serif}
+a{color:var(--blue)}
+button,input,select,textarea{font:inherit;color:inherit}
+button,.button{border:1px solid var(--line);background:var(--surface);border-radius:7px;padding:.42rem .72rem;color:var(--text);text-decoration:none;cursor:pointer;display:inline-flex;align-items:center;gap:.35rem;justify-content:center;white-space:nowrap;font-weight:600}
+button:hover,.button:hover{background:var(--wash)}
+button:disabled{opacity:.55;cursor:not-allowed}
+button.primary,.button.primary{background:var(--blue);color:var(--blue-ink);border-color:transparent}
+button.danger{color:var(--red)}
+button.small{font-size:12px;padding:.32rem .54rem}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+input,select,textarea{width:100%;padding:.48rem;border:1px solid var(--line);border-radius:7px;background:var(--surface)}
+textarea{resize:vertical;min-height:68px}
+input[type=number]{min-width:80px}
+h1,h2,h3,p{margin:0}
+h1{font-size:28px;letter-spacing:-.035em;line-height:1.15}
+h2{font-size:18px;letter-spacing:-.015em}
+h3{font-size:14px}
+small,.muted{color:var(--muted)}
+code,pre{font:12px/1.45 ui-monospace,monospace}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+.shell{max-width:1260px;margin:auto;padding:30px 24px 52px}
+.site-header,.section-head,.spread,.toolbar,.head-actions{display:flex;align-items:center;gap:10px}
+.site-header,.section-head,.spread{justify-content:space-between}
+.site-header{margin-bottom:18px;gap:12px}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{width:38px;height:38px;display:grid;place-items:center;border-radius:10px;background:var(--tint);color:var(--blue);font:700 13px ui-monospace,monospace}
+.eyebrow{text-transform:uppercase;letter-spacing:.12em;color:var(--muted);font-size:10px;font-weight:700}
+.toolbar,.head-actions{flex-wrap:wrap}
+.stack{display:grid;gap:14px}
+.hint,.notice{padding:10px 13px;border-radius:8px;background:var(--tint)}
+.notice{margin-top:12px}
+.notice.error{background:var(--orange-bg);color:var(--red)}
+[hidden]{display:none!important}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.card,.panel{border:1px solid var(--line);border-radius:10px;background:var(--surface);box-shadow:var(--shadow)}
+.card{padding:14px}
+.panel-head,.panel-body{padding:12px 14px}
+.panel-head{border-bottom:1px solid var(--line)}
+.stat{display:block;font-size:23px;font-weight:700;letter-spacing:-.04em}
+.stat-label{font-weight:650;color:var(--muted)}
+.table-scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;text-align:left}
+th,td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:12px;color:var(--muted);background:var(--wash)}
+tbody tr:last-child td{border-bottom:none}
+td.controls{width:1%;white-space:nowrap}
+.badge{display:inline-block;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:650;background:var(--wash);color:var(--muted);white-space:nowrap}
+.badge.active,.badge.running{background:var(--green-bg);color:var(--green)}
+.badge.paused,.badge.open{background:var(--orange-bg);color:var(--orange)}
+.badge.bot,.badge.session{background:var(--tint);color:var(--blue)}
+.meter{min-width:108px}
+.track{height:5px;border-radius:6px;background:var(--wash);overflow:hidden;margin-top:4px}
+.fill{height:100%;background:var(--blue)}
+.provider-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:10px}
+label{display:grid;gap:4px;font-weight:650;color:var(--muted);font-size:12px;min-width:0}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;align-items:end}
+.wide{grid-column:1/-1}
+.inline-form{border-top:1px solid var(--line)}
+.command{display:flex;align-items:center;gap:8px;padding:7px 9px;border:1px solid var(--line);background:var(--wash);border-radius:8px}
+.command code{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.command-title{font-size:10px;font-weight:700;letter-spacing:.09em;color:var(--muted)}
+.empty{padding:14px;color:var(--muted)}
+.banner{border-left:3px solid var(--blue)}
+.lab-grid{display:grid;grid-template-columns:minmax(310px, .95fr) minmax(0, 1.45fr);align-items:start;gap:14px}
+.agent-list{display:grid;gap:6px}
+.agent-row{display:flex;align-items:center;gap:8px}
+.agent-pick{flex:1;overflow:hidden;text-align:left;display:block;white-space:normal}
+.agent-pick[aria-pressed=true]{border-color:var(--blue);background:var(--tint)}
+.transcript{height:310px;overflow:auto;display:flex;flex-direction:column;gap:10px}
+.event{max-width:100%;border-radius:8px;padding:8px 10px;background:var(--wash)}
+.event.message{align-self:flex-end;background:var(--tint);max-width:94%}
+.event.text{align-self:flex-start}
+.event summary,summary{cursor:pointer}
+.event-body{white-space:pre-wrap;overflow-wrap:anywhere}
+.tabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.tabs button[aria-selected=true]{border-color:var(--blue);color:var(--blue);background:var(--tint)}
+.frame{width:100%;height:410px;background:#fff;border:1px solid var(--line);border-radius:8px}
+.module-url{overflow-wrap:anywhere}
+@media(max-width:790px){.lab-grid{grid-template-columns:1fr}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.shell{padding:18px 12px 32px}.site-header{align-items:start}.logo{display:none}.section-head{align-items:start}}
+</style>
+</head>
+<body>
+<div class="shell">
+<header class="site-header">
+  <div class="brand"><span class="logo" aria-hidden="true">LF</span><div><h1>Lab Factory</h1><p class="muted">Local research workspace · CLI first</p></div></div>
+  <div class="toolbar"><button type="button" id="theme" aria-pressed="false">Dark theme</button></div>
+</header>
+<p class="hint" id="hint"><strong>Next:</strong> Create a Lab, then tell its PI what you want to learn.</p>
+<div class="notice" id="notice" role="status" hidden></div>
+<main id="view" class="stack" style="margin-top:14px" aria-busy="true"><p class="empty">Loading the Factory…</p></main>
+</div>
+<script>
+(() => {
+  "use strict";
+  const view = document.querySelector("#view");
+  const hint = document.querySelector("#hint");
+  const notice = document.querySelector("#notice");
+  const theme = document.querySelector("#theme");
+  const tokenTag = document.querySelector('meta[name="lf-token"]');
+  const factoryToken = tokenTag.content;
+  tokenTag.remove();
+  const state = {
+    labId: null, agentId: null, tab: "home", snapshot: null, events: [],
+    command: "", openForms: new Set(), moduleToken: "", busy: false, version: 0
+  };
+  const painted = new WeakMap();
+  let pollFlight = false;
+
+  function escape(value) {
+    return String(value ?? "").replace(/[&<>"']/g, mark =>
+      ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[mark]);
+  }
+  const e = escape;
+  const id = encodeURIComponent;
+  const money = value => new Intl.NumberFormat("en-US", {
+    style:"currency", currency:"USD", minimumFractionDigits:2, maximumFractionDigits:6
+  }).format(value || 0);
+  const sh = value => /^[A-Za-z0-9_./:@+-]+$/.test(String(value))
+    ? String(value) : "'" + String(value).replace(/'/g, "'\"'\"'") + "'";
+  const lf = (...parts) => ["lf", ...parts.map(sh)].join(" ");
+  const pretty = value => typeof value === "string" ? value : JSON.stringify(value, null, 2);
+  const labsPath = "/labs";
+  const labPath = lab => labsPath + "/" + id(lab);
+  const agentPath = agent => "/agents/" + id(agent);
+  const requestPath = request => "/requests/" + id(request) + "/decision";
+
+  async function api(path, {method = "GET", body, withHeaders = false} = {}) {
+    const response = await fetch("/v1" + path, {
+      method, headers: {Authorization:"Bearer " + factoryToken,
+        ...(body === undefined ? {} : {"Content-Type":"application/json"})},
+      ...(body === undefined ? {} : {body:JSON.stringify(body)})
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      const detail = data.detail;
+      throw new Error(Array.isArray(detail) ? detail.map(issue => issue.loc.join(".") + ": " + issue.msg).join("; ")
+        : detail || "Request failed (" + response.status + ")");
+    }
+    return withHeaders ? {data, headers:response.headers} : data;
+  }
+
+  function say(message, error = false) {
+    notice.hidden = !message;
+    notice.textContent = message;
+    notice.classList.toggle("error", error);
+    notice.setAttribute("role", error ? "alert" : "status");
+  }
+
+  function setContent(target, markup) {
+    if (painted.get(target) === markup) return;
+    target.innerHTML = markup;
+    painted.set(target, markup);
+  }
+
+  function badge(text) {
+    return `<span class="badge ${e(text)}">${e(text)}</span>`;
+  }
+
+  function commandBar(command = "", extra = "") {
+    return `<div class="command" ${extra}><span class="command-title">CLI</span>
+      <code>${e(command || "Choose an action to see its lf command.")}</code>
+      <button class="small" type="button" data-action="copy" ${command ? "" : "disabled"}>Copy</button></div>`;
+  }
+
+  function meter(label, used, budget) {
+    const percent = budget > 0 ? Math.min(100, used / budget * 100) : used > 0 ? 100 : 0;
+    return `<div class="meter"><small>${label} ${money(used)} / ${money(budget)}</small>
+      <div class="track" aria-hidden="true"><div class="fill" style="width:${percent}%"></div></div></div>`;
+  }
+
+  function action(actionName, text, value = "", extra = "") {
+    return `<button type="button" class="small ${extra}" data-action="${actionName}" data-value="${e(value)}">${e(text)}</button>`;
+  }
+
+  function stateButtons(lab) {
+    return `${action("lab-state", lab.state === "active" ? "Pause" : "Resume",
+      lab.id + ":" + (lab.state === "active" ? "pause" : "resume"))}
+      ${lab.state === "stopped" ? "" : action("lab-state", "Stop", lab.id + ":stop", "danger")}`;
+  }
+
+  const option = (value, label = value) => `<option value="${e(value)}">${e(label)}</option>`;
+  const harnessOptions = () => option("claude", "Claude Code") + option("codex", "Codex");
+  const envelopeOptions = () => option("tokens", "Tokens") + option("compute", "Compute");
+  const label = (name, html, cls = "") => `<label class="${cls}">${name}${html}</label>`;
+  const input = (name, attrs = "") => `<input name="${name}" ${attrs}>`;
+  const select = (name, options) => `<select name="${name}">${options}</select>`;
+  const form = (name, fields, submit, note = "") => `<form class="panel-body stack inline-form" data-form="${name}">
+    <div class="form-grid">${fields}<div><button class="primary" type="submit">${submit}</button></div></div>
+    ${note ? `<small>${note}</small>` : ""}${commandBar("")}</form>`;
+
+  function renderFactory() {
+    view.innerHTML = `<div class="cards" id="factory-cards"></div>
+      <div class="stack" id="pending"></div>
+      <section class="panel"><div class="panel-head section-head"><div><h2>Labs</h2>
+        <small>Each Lab starts with a PI and an empty homepage.</small></div>
+        ${action("toggle", "New lab", "new-lab", "primary")}</div>
+        <div id="new-lab" ${state.openForms.has("new-lab") ? "" : "hidden"}>${form("lab",
+          label("Name", input("name", 'required placeholder="e.g. Texting-style rewriter"')) +
+          label("PI harness", select("harness", harnessOptions())) +
+          label("Token budget ($)", input("tokens", 'type="number" min="0" step="any" value="0" required')) +
+          label("Compute budget ($)", input("compute", 'type="number" min="0" step="any" value="0" required')), "Create lab")}</div>
+        <div id="labs" class="table-scroll"></div></section>
+      <section class="panel"><div class="panel-head section-head"><div><h2>Providers</h2>
+        <small>Connected once; agents receive configured variables in their environment.</small></div>
+        ${action("toggle", "Connect provider", "connect")}</div>
+        <div class="panel-body provider-grid" id="provider-data"></div>
+        <div id="connect" ${state.openForms.has("connect") ? "" : "hidden"}>${form("provider",
+          label("Name", input("name", 'required pattern="[A-Za-z0-9_\\-]+" placeholder="wandb"')) +
+          label("Kind", select("kind", option("tracking") + option("model") + option("compute"))) +
+          label("Documentation", input("doc", 'placeholder="Optional path or how-to"')) +
+          label("Environment (one KEY=VALUE per line)",
+            '<textarea name="env" autocomplete="off" spellcheck="false"></textarea>', "wide"),
+          "Save provider", "For the equivalent CLI command, export the named variables first. The command never includes their values.")}</div>
+      </section>${commandBar(state.command, 'id="last-command"')}`;
+    paintFactory();
+  }
+
+  function paintFactory() {
+    const {labs, requests, providers} = state.snapshot;
+    const pending = requests.filter(item => item.status === "open");
+    const total = (slot, envelope) => labs.reduce((sum, lab) => sum + (lab.usage[slot]?.[envelope] || 0), 0);
+    const counts = [
+      ["Token spend", money(total("totals", "tokens")), money(total("budget", "tokens")) + " granted"],
+      ["Compute spend", money(total("totals", "compute")), money(total("budget", "compute")) + " granted"],
+      ["Running agents", labs.reduce((sum, lab) => sum + lab.running, 0), "Tracked, not capped"],
+      ["Pending requests", pending.length, "Decisions never gate a turn"]
+    ];
+    setContent(document.querySelector("#factory-cards"), counts.map(([name, value, note]) =>
+      `<div class="card"><span class="stat-label">${e(name)}</span><strong class="stat">${e(value)}</strong><small>${e(note)}</small></div>`).join(""));
+    setContent(document.querySelector("#pending"), pending.map(request => {
+      const name = labs.find(lab => lab.id === request.lab_id)?.name || request.lab_id;
+      return `<section class="card banner stack"><div class="section-head">
+        <div><h3>${e(name)} requests ${money(request.amount)} for ${e(request.kind)}</h3><p class="muted">${e(request.reason)}</p></div>
+        <div class="toolbar">${action("request", "Approve", request.id + ":approve", "primary")}
+          ${action("request", "Deny", request.id + ":deny")}</div></div>
+        ${commandBar(lf("request", "approve", request.id))}
+        ${commandBar(lf("request", "deny", request.id))}</section>`;
+    }).join(""));
+    setContent(document.querySelector("#labs"), labs.length ? `<table><thead><tr>
+      <th>Lab</th><th>PI harness</th><th>Tokens</th><th>Compute</th><th>Running</th><th>Actions</th>
+      </tr></thead><tbody>${labs.map(lab => `<tr>
+        <td><strong>${e(lab.name)}</strong><br>${badge(lab.state)}</td><td>${e(lab.harness || "—")}</td>
+        <td>${meter("", lab.usage.totals.tokens, lab.usage.budget.tokens)}</td>
+        <td>${meter("", lab.usage.totals.compute, lab.usage.budget.compute)}</td>
+        <td>${lab.running}</td><td class="controls">${stateButtons(lab)} ${action("open", "Open Lab", lab.id, "primary")}</td>
+      </tr>`).join("")}</tbody></table>` : '<p class="empty">No Labs yet. Create one to open its PI chat.</p>');
+    const providerBox = document.querySelector("#provider-data");
+    const opened = new Set([...providerBox.querySelectorAll("details[open]")].map(item => item.dataset.provider));
+    setContent(providerBox, providers.map(provider => `<div class="card stack">
+      <div class="spread"><strong>${e(provider.name)}</strong>${badge(provider.kind)}</div>
+      <small>${provider.env_keys.length ? e(provider.env_keys.join(", ")) : "No environment keys set"}</small>
+      ${provider.doc ? `<details data-provider="${e(provider.name)}" ${opened.has(provider.name) ? "open" : ""}>
+        <summary>Documentation</summary><pre>${e(provider.doc)}</pre></details>` : ""}</div>`).join("") ||
+      '<p class="empty">No providers configured.</p>');
+  }
+
+  function renderLab() {
+    view.innerHTML = `<section class="panel"><div class="panel-head stack">
+        <div class="head-actions">${action("back", "← Factory")} <div id="lab-head"></div></div>
+        <div class="toolbar" id="lab-meters"></div></div>
+      <div id="fund" ${state.openForms.has("fund") ? "" : "hidden"}>${form("fund",
+        label("Envelope", select("envelope", envelopeOptions())) +
+        label("Amount ($)", input("amount", 'type="number" min="0" step="any" required')), "Add grant")}</div></section>
+      <div class="lab-grid">
+        <div class="stack">
+          <section class="panel"><div class="panel-head section-head"><div><h2>Agents</h2>
+            <small>Bots persist · Sessions do bounded work</small></div>
+            <div class="toolbar">${action("toggle", "Spawn Bot", "spawn-bot")} ${action("toggle", "Spawn Session", "spawn-session")}</div></div>
+            <div class="panel-body agent-list" id="agents"></div>
+            <div id="spawn-bot" ${state.openForms.has("spawn-bot") ? "" : "hidden"}>${form("bot",
+              label("Name", input("name", "required")) + label("Role", input("role", 'placeholder="What should it own?"')) +
+              label("Harness", select("harness", option("", "Inherit") + harnessOptions())), "Spawn Bot")}</div>
+            <div id="spawn-session" ${state.openForms.has("spawn-session") ? "" : "hidden"}>${form("session",
+              label("Task", input("task", "required"), "wide") + label("Name", input("name", 'placeholder="Optional"')) +
+              label("Harness", select("harness", option("", "Inherit") + harnessOptions())), "Spawn Session")}</div>
+          </section>
+          <section class="panel">
+            <div class="panel-head spread" id="chat-head"></div><div class="panel-body transcript" aria-label="Transcript" id="transcript"></div>
+            <div id="chat-form">${form("send", label("Message", '<textarea name="message" required placeholder="Ask a question or give a task…"></textarea>', "wide"), "Send message")}</div>
+          </section>
+        </div>
+        <section class="panel">
+          <div class="panel-head"><h2>Module workspace</h2><small>The PI owns Home. Open Modules to read the Lab’s work.</small></div>
+          <div class="panel-body stack"><div class="tabs" id="tabs" role="tablist" aria-label="Modules"></div>
+            <div id="module" role="tabpanel" class="stack"></div></div></section>
+      </div>${commandBar(state.command, 'id="last-command"')}`;
+    paintLab();
+    paintModule();
+    paintEvents(true);
+    updateForm(document.querySelector('#chat-form form'));
+  }
+
+  const agentSelected = () => state.snapshot.agents.find(agent => agent.id === state.agentId);
+
+  function paintLab() {
+    const {lab, agents, usage} = state.snapshot;
+    setContent(document.querySelector("#lab-head"), `<h2>${e(lab.name)} ${badge(lab.state)}</h2>`);
+    setContent(document.querySelector("#lab-meters"),
+      meter("Tokens", usage.totals.tokens, usage.budget.tokens) + meter("Compute", usage.totals.compute, usage.budget.compute) +
+      stateButtons(lab) + action("toggle", "Fund Lab", "fund"));
+    setContent(document.querySelector("#agents"), ["bot", "session"].map(kind => {
+      const ofKind = agents.filter(agent => agent.kind === kind);
+      return `<small>${kind === "bot" ? "Bots" : "Sessions"}</small>${ofKind.length ? ofKind.map(agent => {
+        const cost = usage.by_agent[agent.id] || {};
+        return `<div class="agent-row"><button type="button" class="agent-pick" data-action="agent" data-value="${e(agent.id)}"
+          aria-pressed="${agent.id === state.agentId}"><strong>${e(agent.name)}</strong> ${badge(kind)} ${badge(agent.state)}<br>
+          <small>${e(agent.harness)} · ${money((cost.tokens || 0) + (cost.compute || 0))}</small></button>
+          ${agent.state === "closed" ? "" : action("close", "Close", agent.id, "danger")}</div>`;
+      }).join("") : "<small>None yet.</small>"}`;
+    }).join(""));
+    const agent = agentSelected();
+    document.querySelector("#chat-head").innerHTML = agent
+      ? `<div><h2>${e(agent.name)} ${agent.kind === "bot" ? "chat" : "transcript"}</h2><small>${e(agent.harness)} · live polling</small></div>${badge(agent.state)}`
+      : "<h2>Transcript</h2>";
+    document.querySelector("#chat-form").hidden = !agent || agent.state === "closed";
+  }
+
+  function safeUrl(value) {
+    try {
+      const url = new URL(value);
+      return url.protocol === "https:" || url.protocol === "http:" ? url.href : "";
+    } catch { return ""; }
+  }
+
+  function paintModule() {
+    const modules = state.snapshot.modules;
+    if (state.tab !== "+" && !modules.some(module => module.name === state.tab)) state.tab = "home";
+    const tabs = modules.map(module => [module.name, module.title || module.name]).concat([["+", "+ Add module"]]);
+    document.querySelector("#tabs").innerHTML = tabs.map(([name, title]) =>
+      `<button type="button" role="tab" aria-selected="${state.tab === name}" data-action="tab" data-value="${e(name)}">${e(title)}</button>`).join("");
+    const panel = document.querySelector("#module");
+    if (state.tab === "+") {
+      panel.innerHTML = form("module", label("Name", input("name", 'required pattern="[A-Za-z0-9_\\-]+"')) +
+        label("Kind", select("kind", option("static") + option("url"))) +
+        label("Source", input("source", 'placeholder="index.html or https://…"')), "Add module");
+      updateForm(panel.querySelector("form"));
+      return;
+    }
+    const module = modules.find(item => item.name === state.tab);
+    if (!module) { panel.innerHTML = '<p class="empty">No Modules yet.</p>'; return; }
+    const isUrl = module.kind === "url";
+    const url = isUrl ? safeUrl(module.url) : labPath(state.labId) + "/m/" + id(module.name) + "/";
+    const remove = module.name === "home" ? "" : action("rm", "Remove module", module.name, "danger");
+    panel.innerHTML = `<div class="spread"><small class="module-url">${e(isUrl ? url || "Invalid Module URL" : url)} · ${e(module.kind)}</small>
+      <div class="toolbar">${isUrl && url ? `<a class="button primary" href="${e(url)}" target="_blank" rel="noopener noreferrer">Open in new tab ↗</a>`
+        : action("reload", "Reload")} ${remove}</div></div>
+      ${isUrl ? '<small>Some sites, including W&B, block embedding. Open in a new tab if the frame is blank.</small>' : ""}
+      ${module.name === "home" ? '<small>Home starts empty. Ask the PI to update it as the Lab progresses.</small>' : ""}
+      ${url ? `<iframe class="frame" title="${e(module.title || module.name)}" referrerpolicy="no-referrer"
+        sandbox="${isUrl ? "allow-scripts allow-same-origin allow-forms" : "allow-scripts"}"></iframe>` : ""}
+      ${remove ? commandBar(lf("module", "rm", "--lab", state.labId, "--", module.name)) : ""}`;
+    if (url) {
+      const fragment = new URLSearchParams({lf_read:state.moduleToken, lab:state.labId});
+      panel.querySelector("iframe").src = isUrl ? url : url + "#" + fragment;
+    }
+  }
+
+  function paintEvents(reset = false) {
+    const target = document.querySelector("#transcript");
+    if (!target) return;
+    const content = state.events.map(event => {
+      const type = event.type;
+      if (type === "message" || type === "text") return `<article class="event ${type}">
+        <small>${e(type === "message" ? event.from === "human" ? "You" : event.from || "Message" : agentSelected()?.name || "Agent")}</small>
+        <div class="event-body">${e(event.text)}</div></article>`;
+      if (type === "error") return `<article class="event"><strong>Turn error</strong><pre>${e(pretty(event.message))}</pre></article>`;
+      if (type === "tool") return `<details class="event"><summary>Tool · ${e(event.name)}</summary><pre>${e(pretty(event.input))}</pre></details>`;
+      if (type === "usage" && Object.keys(event.usage || {}).length) return `<details class="event"><summary>Token usage</summary>
+        <pre>${e(pretty(event.usage))}</pre></details>`;
+      return "";
+    }).join("") || '<p class="muted">No messages yet. Send one to wake this agent.</p>';
+    if (!reset && target.dataset.content === content) return;
+    const follow = reset || target.scrollHeight - target.scrollTop - target.clientHeight < 40;
+    const open = [...target.querySelectorAll("details")].map(detail => detail.open);
+    target.innerHTML = content;
+    target.dataset.content = content;
+    [...target.querySelectorAll("details")].forEach((detail, index) => {detail.open = open[index] || false;});
+    if (follow) target.scrollTop = target.scrollHeight;
+  }
+
+  const runningCount = agents => agents.filter(agent => agent.state === "running").length;
+
+  async function load(render = false, version = state.version) {
+    const current = state.labId;
+    if (!current) {
+      const [labs, requests, providers] = await Promise.all([api(labsPath), api("/requests"), api("/providers")]);
+      const details = await Promise.all(labs.map(async lab => {
+        const path = labPath(lab.id);
+        const [agents, usage] = await Promise.all([api(path + "/agents"), api(path + "/usage")]);
+        return {...lab, usage, running:runningCount(agents), harness:agents.find(agent => agent.id === lab.pi_agent_id)?.harness};
+      }));
+      if (version !== state.version) return;
+      state.snapshot = {labs:details, requests, providers};
+      if (render) renderFactory(); else paintFactory();
+      return;
+    }
+    const path = labPath(current);
+    const [lab, agents, usage, modules] = await Promise.all([
+      api(path), api(path + "/agents"), api(path + "/usage"),
+      api(path + "/modules", {withHeaders:true})
+    ]);
+    if (version !== state.version) return;
+    const moduleChanged = JSON.stringify(state.snapshot?.modules) !== JSON.stringify(modules.data);
+    state.moduleToken = modules.headers.get("X-LF-Module-Token") || "";
+    state.snapshot = {lab, agents, usage, modules:modules.data};
+    if (!agents.some(agent => agent.id === state.agentId)) state.agentId = lab.pi_agent_id;
+    const agent = state.agentId;
+    const events = await api(agentPath(agent) + "/events");
+    if (version !== state.version || agent !== state.agentId) return;
+    state.events = events;
+    if (render) renderLab();
+    else {
+      paintLab();
+      if (moduleChanged && state.tab !== "+") paintModule();
+      paintEvents();
+    }
+  }
+
+  async function navigate() {
+    const next = location.hash.match(/^#lab\/([a-zA-Z0-9_-]+)$/)?.[1] || null;
+    const version = ++state.version;
+    state.labId = next;
+    state.agentId = null;
+    state.snapshot = null;
+    state.tab = "home";
+    state.events = [];
+    state.openForms.clear();
+    view.innerHTML = '<p class="empty">Loading…</p>';
+    view.setAttribute("aria-busy", "true");
+    hint.innerHTML = next
+      ? "<strong>Next:</strong> Tell the PI your research question. Watch Sessions and Home as the work progresses."
+      : "<strong>Next:</strong> Create a Lab, then tell its PI what you want to learn.";
+    try {
+      await load(true, version);
+      if (version === state.version) say("");
+    } catch (error) {
+      if (version === state.version) {
+        say(error.message, true);
+        view.innerHTML = `<div class="card">${action("retry", "Retry")} ${next ? action("back", "Back to Factory") : ""}</div>`;
+      }
+    } finally { if (version === state.version) view.setAttribute("aria-busy", "false"); }
+  }
+
+  function providerEnv(text) {
+    const env = Object.create(null);
+    for (const line of text.split(/\r?\n/)) {
+      if (!line.trim()) continue;
+      const match = line.match(/^([A-Za-z_][A-Za-z_0-9]*)=(.*)$/);
+      if (!match) throw new Error("Enter one KEY=VALUE pair per line.");
+      env[match[1]] = match[2];
+    }
+    return env;
+  }
+
+  function operation(element) {
+    const fields = Object.fromEntries(new FormData(element));
+    const lab = state.labId;
+    const path = labPath(lab);
+    switch (element.dataset.form) {
+      case "lab": {
+        const {name, harness, tokens, compute} = fields;
+        return [labsPath, "POST", {name, harness, tokens:Number(tokens), compute:Number(compute)},
+          lf("lab","create","--harness",harness,"--tokens",tokens || "0","--compute",compute || "0","--",name || "LAB_NAME")];
+      }
+      case "provider": {
+        const {name, kind, env, doc} = fields;
+        const values = providerEnv(env);
+        return ["/providers/" + id(name), "PUT", {kind, env:values, doc},
+          lf("provider","connect","--kind",kind,...(doc ? ["--doc",doc] : []),
+            ...Object.keys(values).flatMap(key => ["--env",key]),"--",name || "PROVIDER")];
+      }
+      case "fund": {
+        const {envelope, amount} = fields;
+        return [path + "/grants","POST",{envelope,amount_usd:Number(amount)},
+          lf("lab","fund",envelope,amount || "AMOUNT","--lab",lab)];
+      }
+      case "bot": {
+        const {name, role, harness} = fields;
+        return [path + "/agents","POST",{kind:"bot",name,role,harness:harness || null},
+          lf("bot","spawn",...(role ? ["--role",role] : []),...(harness ? ["--harness",harness] : []),"--lab",lab,"--",name || "NAME")];
+      }
+      case "session": {
+        const {task, name, harness} = fields;
+        return [path + "/agents","POST",{kind:"session",task,name:name || null,harness:harness || null},
+          lf("session","spawn",...(name ? ["--name",name] : []),...(harness ? ["--harness",harness] : []),"--lab",lab,"--",task || "TASK")];
+      }
+      case "send": {
+        const agent = state.agentId;
+        return [agentPath(agent) + "/messages","POST",{body:fields.message},
+          lf("send","--",agent,fields.message || "MESSAGE")];
+      }
+      case "module": {
+        const {name, kind, source} = fields;
+        return [path + "/modules","POST",{name,kind,[kind === "url" ? "url" : "entry"]:source || null},
+          lf("module","add","--kind",kind,...(source ? ["--source",source] : []),"--lab",lab,"--",name || "MODULE")];
+      }
+      default: throw new Error("Unknown form");
+    }
+  }
+
+  function updateForm(element) {
+    const code = element.querySelector(".command code");
+    const copy = element.querySelector('[data-action="copy"]');
+    try {
+      code.textContent = operation(element)[3];
+      copy.disabled = false;
+    } catch (error) {
+      code.textContent = error.message;
+      copy.disabled = true;
+    }
+  }
+
+  function record(command) {
+    state.command = command;
+    const bar = document.querySelector("#last-command");
+    if (bar) {
+      bar.querySelector("code").textContent = command;
+      bar.querySelector("button").disabled = false;
+    }
+  }
+
+  async function mutate(path, method, body, command, after) {
+    if (state.busy) return;
+    state.busy = true;
+    ++state.version;
+    const version = state.version;
+    try {
+      const data = await api(path, {method, body});
+      if (version !== state.version) return;
+      record(command);
+      await after?.(data);
+      if (version === state.version) { await load(false, version); say("Done. Matching CLI command shown below."); }
+    } catch (error) { if (version === state.version) say(error.message, true); }
+    finally { state.busy = false; }
+  }
+
+  view.addEventListener("input", event => {
+    const element = event.target.closest("form[data-form]");
+    if (element) updateForm(element);
+  });
+  view.addEventListener("submit", event => {
+    event.preventDefault();
+    const element = event.target;
+    try {
+      const [path, method, body, command] = operation(element);
+      void mutate(path, method, body, command, async data => {
+        if (element.dataset.form === "lab") { location.hash = "lab/" + data.id; ++state.version; }
+        else if (element.dataset.form === "module") state.tab = data.name;
+        else {
+          element.reset();
+          updateForm(element);
+        }
+      });
+    } catch (error) { say(error.message, true); }
+  });
+
+  view.addEventListener("click", async event => {
+    const button = event.target.closest("button[data-action]");
+    if (!button) return;
+    const {action:task, value} = button.dataset;
+    switch (task) {
+      case "back": location.hash = ""; break;
+      case "open": location.hash = "lab/" + value; break;
+      case "retry": await navigate(); break;
+      case "toggle": {
+        const target = document.getElementById(value);
+        target.hidden = !target.hidden;
+        if (target.hidden) state.openForms.delete(value);
+        else {
+          state.openForms.add(value);
+          updateForm(target.querySelector("form"));
+          target.querySelector("input,select,textarea")?.focus();
+        }
+        break;
+      }
+      case "copy": {
+        const code = button.closest(".command").querySelector("code");
+        try {
+          await navigator.clipboard.writeText(code.textContent);
+          button.textContent = "Copied";
+          setTimeout(() => { button.textContent = "Copy"; }, 1200);
+        } catch {
+          const range = document.createRange();
+          range.selectNodeContents(code);
+          const selection = window.getSelection();
+          selection.removeAllRanges(); selection.addRange(range);
+          say("Command selected. Copy it with your keyboard.");
+        }
+        break;
+      }
+      case "lab-state": {
+        const [lab, verb] = value.split(":");
+        const newState = {pause:"paused", resume:"active", stop:"stopped"}[verb];
+        await mutate(labPath(lab), "PATCH", {state:newState}, lf("lab",verb,lab));
+        break;
+      }
+      case "request": {
+        const [request, verb] = value.split(":");
+        await mutate(requestPath(request), "POST", {status:verb === "approve" ? "approved" : "denied"},
+          lf("request",verb,request));
+        break;
+      }
+      case "close":
+        await mutate(agentPath(value) + "/close", "POST", undefined, lf("close",value));
+        break;
+      case "agent": {
+        if (value === state.agentId) break;
+        state.agentId = value;
+        const version = ++state.version;
+        state.events = [];
+        paintLab();
+        paintEvents(true);
+        const compose = document.querySelector('#chat-form form');
+        compose.reset(); updateForm(compose);
+        try {
+          const events = await api(agentPath(value) + "/events");
+          if (version === state.version) { state.events = events; paintEvents(true); }
+        } catch (error) { if (version === state.version) say(error.message, true); }
+        break;
+      }
+      case "tab": state.tab = value; paintModule(); break;
+      case "reload": paintModule(); break;
+      case "rm": {
+        const lab = state.labId;
+        await mutate(labPath(lab) + "/modules/" + id(value), "DELETE", undefined, lf("module","rm","--lab",lab,"--",value));
+        break;
+      }
+    }
+  });
+
+  function applyTheme(dark) {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    theme.setAttribute("aria-pressed", String(dark));
+    theme.textContent = dark ? "Light theme" : "Dark theme";
+  }
+  const saved = localStorage.getItem("lf-theme");
+  applyTheme(saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches);
+  theme.addEventListener("click", () => {
+    const dark = document.documentElement.dataset.theme !== "dark";
+    localStorage.setItem("lf-theme", dark ? "dark" : "light");
+    applyTheme(dark);
+  });
+  window.addEventListener("hashchange", navigate);
+  void navigate();
+  setInterval(async () => {
+    if (state.busy || pollFlight || !state.snapshot) return;
+    const version = state.version;
+    pollFlight = true;
+    try { await load(false, version); }
+    catch (error) { if (version === state.version) say(error.message, true); }
+    finally { pollFlight = false; }
+  }, 2200);
+})();
+</script>
+</body>
+</html>

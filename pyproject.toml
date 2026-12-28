@@ -1,0 +1,25 @@
+[project]
+name = "labfactory"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "click",
+    "cryptography",
+    "fastapi",
+    "httpx",
+    "uvicorn",
+    "wandb",
+]
+
+[project.scripts]
+lf = "labfactory.cli:main"
+
+[dependency-groups]
+dev = ["pytest"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
