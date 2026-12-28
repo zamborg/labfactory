@@ -1,5 +1,4 @@
 import asyncio
-import errno
 import os
 import re
 import shlex
@@ -63,21 +62,26 @@ class TmuxRunner:
             raise ValueError("Invalid shell environment variable name")
         with tempfile.TemporaryDirectory(prefix="labfactory-turn-") as tmp:
             root = Path(tmp)
-            script, output, done, env_pipe = (
+            script, output, done, env_file = (
                 root / name for name in ("turn.sh", "stdout", "exit", "environment")
             )
             output.touch()
-            os.mkfifo(env_pipe, 0o600)
             q = shlex.quote
-            exports = "".join(f"export {key}={q(value)}\n" for key, value in entries.items()).encode()
+            fd = os.open(env_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as environment:
+                for key, value in entries.items():
+                    environment.write(f"export {key}={q(value)}\n")
             script.write_text(
                 "#!/bin/bash\n"
-                f"if source {q(str(env_pipe))} && cd -- {q(str(shell.agent.workspace))}; then\n"
-                f"  {shlex.join(argv)} < /dev/null | /usr/bin/tee {q(str(output))}\n"
+                f"source {q(str(env_file))}\n"
+                'env_status="$?"\n'
+                f'if command -p rm -f -- {q(str(env_file))} && [ "$env_status" -eq 0 ] '
+                f"&& cd -- {q(str(shell.agent.workspace))}; then\n"
+                f"  {shlex.join(argv)} < /dev/null | command -p tee {q(str(output))}\n"
                 '  status="${PIPESTATUS[0]}"\n'
                 "else\n  status=125\nfi\n"
                 f'printf "%s\\n" "$status" > {q(str(root / "exit.tmp"))}\n'
-                f"/usr/bin/mv -- {q(str(root / 'exit.tmp'))} {q(str(done))}\n",
+                f"command -p mv -- {q(str(root / 'exit.tmp'))} {q(str(done))}\n",
                 encoding="utf-8",
             )
             # The tmux command line carries only the private script path, not provider values.
@@ -86,43 +90,24 @@ class TmuxRunner:
             await self._command("send-keys", "-t", shell.pane_id, "Enter")
             pending = b""
             ticks = 0
-            writer = None
-            try:
-                with output.open("rb") as stream:
-                    while True:
-                        if exports and writer is None:
-                            try:
-                                writer = os.open(env_pipe, os.O_WRONLY | os.O_NONBLOCK)
-                            except OSError as error:
-                                if error.errno != errno.ENXIO:
-                                    raise
-                        if writer is not None:
-                            try:
-                                exports = exports[os.write(writer, exports):]
-                            except BlockingIOError:
-                                pass
-                            if not exports:
-                                os.close(writer)
-                                writer = None
-                        finished = done.exists()
-                        pending += stream.read()
-                        *lines, pending = pending.split(b"\n")
-                        for line in lines:
-                            yield line.decode(errors="replace")
-                        if finished:
-                            if pending:
-                                yield pending.decode(errors="replace")
-                            yield int(done.read_text(encoding="utf-8"))
-                            return
-                        if ticks % 20 == 0:
-                            _, panes = await self._command("list-panes", "-a", "-F", "#{pane_id}", check=False)
-                            if shell.pane_id not in panes.splitlines():
-                                raise RuntimeError("Agent tmux window exited before reporting a turn status")
-                        ticks += 1
-                        await asyncio.sleep(self.poll_interval)
-            finally:
-                if writer is not None:
-                    os.close(writer)
+            with output.open("rb") as stream:
+                while True:
+                    finished = done.exists()
+                    pending += stream.read()
+                    *lines, pending = pending.split(b"\n")
+                    for line in lines:
+                        yield line.decode(errors="replace")
+                    if finished:
+                        if pending:
+                            yield pending.decode(errors="replace")
+                        yield int(done.read_text(encoding="utf-8"))
+                        return
+                    if ticks % 20 == 0:
+                        _, panes = await self._command("list-panes", "-a", "-F", "#{pane_id}", check=False)
+                        if shell.pane_id not in panes.splitlines():
+                            raise RuntimeError("Agent tmux window exited before reporting a turn status")
+                    ticks += 1
+                    await asyncio.sleep(self.poll_interval)
 
     async def close(self, shell):
         await self._command("kill-pane", "-t", shell.pane_id, check=False)
