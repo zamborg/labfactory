@@ -59,7 +59,9 @@ def test_codex_command_and_events(tmp_path):
 
 
 @pytest.mark.skipif(shutil.which("tmux") is None, reason="tmux not installed")
-def test_tmux_runs_in_persistent_window_and_returns_lines_and_exit_code(tmp_path):
+def test_tmux_runs_in_persistent_window_and_returns_lines_and_exit_code(tmp_path, monkeypatch):
+    tmp_path = tmp_path.resolve()
+    monkeypatch.setattr("labfactory.adapters.runner.tempfile.tempdir", str(tmp_path))
     async def scenario():
         runner = TmuxRunner(socket_name=f"lf-test-{uuid4().hex}", poll_interval=0.01)
         shell = await runner.open(AgentShell("pi", tmp_path))
@@ -71,6 +73,14 @@ def test_tmux_runs_in_persistent_window_and_returns_lines_and_exit_code(tmp_path
                 str(tmp_path), "a 'quoted' value", 7
             ]
             assert [line async for line in runner.run(shell, ("true",))] == [0]
+            prompt = "Let's measure it; keep $HOME literal."
+            check = (
+                "/bin/bash", "-c",
+                'for file in "$PWD"/labfactory-turn-*/environment; do '
+                'if [ -e "$file" ]; then exit 8; fi; done; printf "%s" "$1"',
+                "--", prompt,
+            )
+            assert [line async for line in runner.run(shell, check, env={"PATH": ""})] == [prompt, 0]
         finally:
             await runner.close(second)
             await runner.close(shell)
