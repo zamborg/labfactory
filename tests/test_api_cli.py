@@ -160,6 +160,7 @@ def test_workspace_static_modules_transcripts_and_messages(api, tmp_path):
         "LF.md", "MODULES.md", "ADAPTERS.md", "compute",
     }
     assert (workspace.path / "docs/compute/modal.md").is_file()
+    assert (workspace.path / "docs/compute/cwsandbox.md").is_file()
     assert "lf session spawn" in (workspace.agent_dir(pi) / "BOT.md").read_text()
     assert "modules/home/index.html" in (workspace.agent_dir(pi) / "BOT.md").read_text()
     assert workspace._git("status", "--porcelain") == ""
@@ -241,6 +242,7 @@ def test_cli_commands_against_live_server(live_api, monkeypatch):
         return json.loads(result.output) if as_json else result.output
 
     assert "Modal compute connector" in run("docs", "modal", as_json=False)
+    assert "CoreWeave Sandbox compute connector" in run("docs", "cwsandbox", as_json=False)
     assert run("docs", "lf")["topic"] == "lf"
     assert run("lab", "ls") == []
     lab = run("lab", "create", "CLI Lab", "--tokens", "7", "--harness", "codex")

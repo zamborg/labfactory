@@ -34,9 +34,11 @@ lf provider connect wandb --kind tracking --env WANDB_API_KEY --env WANDB_ENTITY
 lf provider connect anthropic --kind model --env ANTHROPIC_API_KEY
 lf provider connect openai --kind model --env OPENAI_API_KEY
 
-# Optional; skip unless you have Modal credentials.
+# Optional; skip unless you have Modal or CoreWeave Sandbox credentials.
 lf provider connect modal --kind compute --doc docs/compute/modal.md \
   --env MODAL_TOKEN_ID --env MODAL_TOKEN_SECRET
+lf provider connect cwsandbox --kind compute --doc docs/compute/cwsandbox.md \
+  --env CWSANDBOX_API_KEY
 ```
 
 To track dollar spend as well as token counts, set `LF_CLAUDE_MODEL` or
@@ -95,5 +97,6 @@ the provider environment. Review the plugins' scope before enabling them:
 Claude's plugin can trace all Claude Code sessions on the machine; the
 Codex package documents explicit collection for headless runs.
 
-Run `lf docs lf`, `lf docs modules`, `lf docs adapters`, or `lf docs modal`
-for the same reference copied into every Lab. Run tests with `uv run pytest`.
+Run `lf docs lf`, `lf docs modules`, `lf docs adapters`, `lf docs modal`, or
+`lf docs cwsandbox` for the same reference copied into every Lab. Run tests
+with `uv run pytest`.

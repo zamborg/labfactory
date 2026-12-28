@@ -1,11 +1,12 @@
 # Modal compute connector
 
 Modal is optional; agents still run in local tmux windows. Install Modal's
-client, export `MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET`, then run:
+client, export `MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET` (and `MODAL_ENVIRONMENT`
+if your workspace uses a non-default environment), then run:
 
 ```sh
 lf provider connect modal --kind compute --doc docs/compute/modal.md \
-  --env MODAL_TOKEN_ID --env MODAL_TOKEN_SECRET
+  --env MODAL_TOKEN_ID --env MODAL_TOKEN_SECRET --env MODAL_ENVIRONMENT
 ```
 
 Use the [Modal guide](https://modal.com/docs/guide) to select a GPU and launch a

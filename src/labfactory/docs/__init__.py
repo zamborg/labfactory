@@ -1,7 +1,13 @@
 from importlib.resources import files
 
 
-DOC_ALIASES = {"lf": "LF.md", "modules": "MODULES.md", "adapters": "ADAPTERS.md", "modal": "compute/modal.md"}
+DOC_ALIASES = {
+    "lf": "LF.md",
+    "modules": "MODULES.md",
+    "adapters": "ADAPTERS.md",
+    "modal": "compute/modal.md",
+    "cwsandbox": "compute/cwsandbox.md",
+}
 DOCS = {
     path: files(__package__).joinpath(*path.split("/")).read_text(encoding="utf-8")
     for path in DOC_ALIASES.values()
