@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from labfactory import routes
 from labfactory.api.auth import MODULE_COOKIE
 from labfactory.api.models import (
-    AgentCreate, GrantCreate, LabCreate, LabPatch, MessageCreate, ModuleCreate,
+    AgentCreate, ComputeUsageCreate, GrantCreate, LabCreate, LabPatch, MessageCreate, ModuleCreate,
     ProviderWrite, RequestCreate, RequestDecision, timestamp,
 )
 from labfactory.docs import PI_ROLE
@@ -282,6 +282,24 @@ async def usage(lab_id: str, request: Request, db=Depends(store), scope=Depends(
     }
 
 
+@api.post(routes.USAGE, status_code=201)
+async def record_usage(lab_id: str, payload: ComputeUsageCreate, request: Request, db=Depends(store),
+                       scope=Depends(authenticate)):
+    _lab(db, scope, lab_id)
+    if not db.rows("SELECT 1 FROM provider WHERE name = ?", (payload.provider,)):
+        raise HTTPException(422, f"Unknown provider: {payload.provider}")
+    request.app.state.tracker.record_compute(
+        lab_id, payload.provider, payload.amount_usd, agent_id=scope.agent_id,
+    )
+    return {
+        "lab_id": lab_id,
+        "provider": payload.provider,
+        "envelope": "compute",
+        "amount_usd": payload.amount_usd,
+        "totals": request.app.state.tracker.spent(lab_id),
+    }
+
+
 @api.get(routes.MODULES)
 async def list_modules(lab_id: str, request: Request, response: Response, db=Depends(store),
                        scope=Depends(authenticate)):
@@ -294,7 +312,11 @@ async def list_modules(lab_id: str, request: Request, response: Response, db=Dep
             MODULE_COOKIE, token, max_age=3600,
             httponly=True, secure=request.url.scheme == "https", samesite="strict",
         )
-    return Workspace(lab["workspace_path"]).modules()
+    workspace = Workspace(lab["workspace_path"])
+    return [
+        {**module, **({"revision": workspace.module_revision(module["name"])} if module.get("kind") == "static" else {})}
+        for module in workspace.modules()
+    ]
 
 
 @api.post(routes.MODULES, status_code=201)
@@ -382,5 +404,5 @@ async def module_asset(lab_id: str, name: str, path: str = "", db=Depends(store)
         "Cache-Control": "no-store",
         "Referrer-Policy": "no-referrer",
         "X-Content-Type-Options": "nosniff",
-        "Content-Security-Policy": "sandbox allow-scripts; frame-ancestors 'self'",
+        "Content-Security-Policy": "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; frame-ancestors 'self'",
     })

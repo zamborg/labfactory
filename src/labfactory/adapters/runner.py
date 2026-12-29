@@ -34,6 +34,10 @@ class TmuxRunner:
         self.tmux = ["tmux"] if socket_name is None else ["tmux", "-L", socket_name]
         self.poll_interval = poll_interval
         self._open_lock = asyncio.Lock()
+        self._last_stderr = {}
+
+    def last_stderr(self, shell):
+        return self._last_stderr.get(shell.pane_id, "")
 
     async def _command(self, *args, check=True):
         process = await asyncio.create_subprocess_exec(
@@ -62,10 +66,11 @@ class TmuxRunner:
             raise ValueError("Invalid shell environment variable name")
         with tempfile.TemporaryDirectory(prefix="labfactory-turn-") as tmp:
             root = Path(tmp)
-            script, output, done, env_file = (
-                root / name for name in ("turn.sh", "stdout", "exit", "environment")
+            script, output, err_file, done, env_file = (
+                root / name for name in ("turn.sh", "stdout", "stderr", "exit", "environment")
             )
             output.touch()
+            err_file.touch()
             q = shlex.quote
             fd = os.open(env_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as environment:
@@ -77,7 +82,7 @@ class TmuxRunner:
                 'env_status="$?"\n'
                 f'if command -p rm -f -- {q(str(env_file))} && [ "$env_status" -eq 0 ] '
                 f"&& cd -- {q(str(shell.agent.workspace))}; then\n"
-                f"  {shlex.join(argv)} < /dev/null | command -p tee {q(str(output))}\n"
+                f"  {shlex.join(argv)} < /dev/null 2> {q(str(err_file))} | command -p tee {q(str(output))}\n"
                 '  status="${PIPESTATUS[0]}"\n'
                 "else\n  status=125\nfi\n"
                 f'printf "%s\\n" "$status" > {q(str(root / "exit.tmp"))}\n'
@@ -100,6 +105,7 @@ class TmuxRunner:
                     if finished:
                         if pending:
                             yield pending.decode(errors="replace")
+                        self._last_stderr[shell.pane_id] = err_file.read_text(encoding="utf-8", errors="replace")[-2000:].strip()
                         yield int(done.read_text(encoding="utf-8"))
                         return
                     if ticks % 20 == 0:
@@ -110,4 +116,5 @@ class TmuxRunner:
                     await asyncio.sleep(self.poll_interval)
 
     async def close(self, shell):
+        self._last_stderr.pop(shell.pane_id, None)
         await self._command("kill-pane", "-t", shell.pane_id, check=False)

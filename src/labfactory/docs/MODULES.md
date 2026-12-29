@@ -11,11 +11,14 @@ entry = "index.html"
 
 Set `title` and `kind`; `description` and `owner` (agent ID) are optional.
 
-- **Static:** set `entry` (default `index.html`). Edit the files directly and
-  reload the Module to see them. The Factory serves files under
-  `/labs/<lab>/m/<name>/` and never runs a build.
-- **URL:** set `url` to an absolute HTTP(S) URL. Use **Open in new tab** if the
-  site refuses framing, as some W&B pages do.
+- **Static:** set `entry` (default `index.html`). Edit the files directly; the
+  web UI detects file updates and reloads the Module automatically. The Factory
+  serves files under `/labs/<lab>/m/<name>/` and never runs a build. External
+  links (`<a target="_blank" rel="noopener noreferrer">`) open in a new tab.
+- **URL:** set `url` to an absolute HTTP(S) URL. Sites that send
+  `X-Frame-Options` or restrictive `frame-ancestors` (including W&B and Agent
+  Lens) render blank inside an iframe; build a static Module backed by their
+  API or use **Open in new tab**.
 
 `home` is a static Module created with every Lab. It can't be removed.
 Modules keep their state within their own directory. Processes and terminal

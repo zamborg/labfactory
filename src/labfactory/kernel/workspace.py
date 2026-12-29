@@ -98,6 +98,15 @@ class Workspace:
             for manifest in sorted((self.path / "modules").glob("*/module.toml"))
         ]
 
+    def module_revision(self, name):
+        directory = self.module_dir(name)
+        mtimes = [
+            item.stat().st_mtime_ns
+            for item in directory.rglob("*")
+            if item.is_file() and not any(part.startswith(".") for part in item.relative_to(directory).parts)
+        ]
+        return max(mtimes, default=0)
+
     def remove_module(self, name):
         if name == "home":
             raise ValueError("Cannot remove the home module")

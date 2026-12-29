@@ -107,3 +107,8 @@ class RequestCreate(BaseModel):
 class RequestDecision(BaseModel):
     status: Literal["approved", "denied"]
     note: str | None = None
+
+
+class ComputeUsageCreate(BaseModel):
+    provider: Nonempty
+    amount_usd: Amount

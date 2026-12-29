@@ -351,6 +351,22 @@ def usage(lab_id, as_json):
 
 
 @main.group()
+def record():
+    """Record external spend in the Lab usage ledger."""
+
+
+@record.command("compute")
+@click.argument("provider")
+@click.argument("amount_usd", type=float)
+@_lab_option
+@_json_option
+def record_compute(provider, amount_usd, lab_id, as_json):
+    """Record compute spend for a connected provider."""
+    _call(as_json, "POST", routes.USAGE.format(lab_id=_lab(lab_id)),
+          json={"provider": provider, "amount_usd": amount_usd})
+
+
+@main.group()
 def module():
     """Manage Lab workspace Modules."""
 

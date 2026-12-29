@@ -137,7 +137,16 @@ class Scheduler:
                             failed = True
             if exit_code != 0:
                 failed = True
-                emit({"type": "error", "message": f"Turn exited with status {exit_code}"})
+                detail = ""
+                if (get_stderr := getattr(self.runner, "last_stderr", None)) and agent_id in self._shells:
+                    detail = get_stderr(self._shells[agent_id])
+                    for values in self.store.provider_environments().values():
+                        for secret in values.values():
+                            if secret and len(secret) > 4:
+                                detail = detail.replace(secret, "[REDACTED]")
+                    detail = detail[-600:].strip()
+                msg = f"Turn exited with status {exit_code}" + (f"\n{detail}" if detail else "")
+                emit({"type": "error", "message": msg})
         except Exception as error:
             failed = True
             emit({"type": "error", "message": f"Could not run turn ({type(error).__name__})"})

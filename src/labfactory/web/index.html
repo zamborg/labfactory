@@ -103,9 +103,12 @@ label{display:grid;gap:4px;font-weight:650;color:var(--muted);font-size:12px;min
 .budget{border:1px solid var(--line);border-radius:999px;padding:3px 8px;white-space:nowrap}
 .budget strong{color:var(--text)}
 #fund .form-grid{grid-template-columns:minmax(0,160px) minmax(0,160px) auto;justify-content:end}
-.lab-grid{display:grid;grid-template-columns:clamp(210px,19vw,268px) minmax(0,1.15fr) minmax(0,1fr);flex:1;min-height:0}
+.lab-grid{display:grid;grid-template-columns:clamp(210px,19vw,268px) minmax(0,1fr) minmax(0,1.15fr);flex:1;min-height:0}
 .lab-grid.pane-closed{grid-template-columns:clamp(210px,19vw,268px) minmax(0,1fr)}
 .lab-grid.pane-closed .workspace{display:none}
+.lab-grid.pane-expanded{grid-template-columns:clamp(210px,19vw,268px) minmax(0,1fr)}
+.lab-grid.pane-expanded .conversation{display:none}
+.embed-hint{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px;border-bottom:1px solid var(--line);background:var(--side);font-size:12px;color:var(--muted)}
 .sidebar,.conversation,.workspace{min-width:0;background:var(--surface)}
 .sidebar{background:var(--side);border-right:1px solid var(--line);overflow:auto;padding:15px 10px}
 .side-head{margin:8px 2px 6px;gap:3px}
@@ -159,7 +162,7 @@ summary{cursor:pointer}
 .code-head{padding:4px 8px;border-bottom:1px solid var(--line);color:var(--muted);font:12px ui-monospace,monospace}
 .code-block pre{padding:9px;overflow:auto;white-space:pre}
 .artifacts{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
-.artifacts button{max-width:100%;overflow:hidden;text-overflow:ellipsis;display:inline-block;color:var(--blue)}
+.artifacts button,.artifacts a.button{max-width:100%;overflow:hidden;text-overflow:ellipsis;display:inline-flex;color:var(--blue)}
 #chat-form{padding:10px 12px 12px}
 .composer{border:1px solid var(--line);border-radius:12px;padding:6px;background:var(--side);box-shadow:var(--shadow)}
 .composer textarea{display:block;min-height:44px;max-height:150px;resize:none;border:none;background:transparent}
@@ -229,7 +232,7 @@ summary{cursor:pointer}
   const state = {
     labId: null, agentId: null, tab: "home", snapshot: null, events: [], queued: [],
     page: "labs", command: "", openForms: new Set(), moduleToken: "", busy: false, version: 0,
-    dev: localStorage.getItem("lf-dev") === "true", artifact: null, paneClosed: false
+    dev: localStorage.getItem("lf-dev") === "true", artifact: null, paneClosed: false, paneExpanded: false
   };
   const painted = new WeakMap();
   let pollFlight = false;
@@ -240,9 +243,13 @@ summary{cursor:pointer}
   }
   const e = escape;
   const id = encodeURIComponent;
-  const money = value => new Intl.NumberFormat("en-US", {
-    style:"currency", currency:"USD", minimumFractionDigits:2, maximumFractionDigits:6
-  }).format(value || 0);
+  const money = value => {
+    const n = Number(value) || 0;
+    const digits = n > 0 && n < 0.01 ? 4 : 2;
+    return new Intl.NumberFormat("en-US", {
+      style:"currency", currency:"USD", minimumFractionDigits:2, maximumFractionDigits:digits
+    }).format(n);
+  };
   const sh = value => /^[A-Za-z0-9_./:@+-]+$/.test(String(value))
     ? String(value) : "'" + String(value).replace(/'/g, "'\"'\"'") + "'";
   const lf = (...parts) => ["lf", ...parts.map(sh)].join(" ");
@@ -459,15 +466,19 @@ summary{cursor:pointer}
     view.innerHTML = `<div id="fund" ${folded("fund")}>${form("fund",
       label("Envelope", select("envelope", envelopeOptions())) +
       label("Amount ($)", input("amount", 'type="number" min="0" step="any" required')), "Add grant")}</div>
-      <div class="lab-grid${state.paneClosed ? " pane-closed" : ""}">
+      <div class="lab-grid${state.paneClosed ? " pane-closed" : state.paneExpanded ? " pane-expanded" : ""}">
         <aside class="sidebar" id="sidebar" aria-label="Lab navigation">
-          <div class="side-head spread"><span class="eyebrow">Lab team</span>${opener("spawn-bot", "+ Bot", "small flat")}</div>
+          <div class="side-head spread"><span class="eyebrow">PI</span></div>
+          <div class="agent-list" id="pi-agent"></div>
+          <div class="side-head spread"><span class="eyebrow">Bots</span>${opener("spawn-bot", "+ Bot", "small flat")}</div>
           <div id="spawn-bot" class="side-form" ${folded("spawn-bot")}>${form("bot",
             label("Name", input("name", "required")) + label("Role", input("role", 'placeholder="What should it own?"')) +
             label("Harness", select("harness", option("", "Inherit") + harnessOptions())), "Create Bot")}</div>
+          <div class="agent-list" id="bots-list"></div>
+          <div class="side-head spread"><span class="eyebrow">Sessions</span>${opener("spawn-session", "+ Session", "small flat")}</div>
           <div id="spawn-session" class="side-form" ${folded("spawn-session")}>${form("session",
             label("Task", input("task", "required"), "wide") + label("Name", input("name", 'placeholder="Optional"')) +
-            label("Harness", select("harness", option("", "Inherit") + harnessOptions())), "Start Session", "Sessions created here are owned by the PI.")}</div>
+            label("Harness", select("harness", option("", "Inherit") + harnessOptions())), "Start Session", "Bounded workers report back to their parent and close.")}</div>
           <div class="agent-list" id="agents"></div>
           <div class="side-head spread"><span class="eyebrow">Modules</span>${action("tab", "+ Module", "+", "flat")}</div>
           <div class="module-list" id="side-modules"></div>
@@ -506,27 +517,25 @@ summary{cursor:pointer}
     paintHeader();
     const pi = agents.find(agent => agent.id === lab.pi_agent_id);
     const bots = agents.filter(agent => agent.kind === "bot" && agent.id !== lab.pi_agent_id);
-    const owners = new Set(bots.map(bot => bot.id));
     const sessions = agents.filter(agent => agent.kind === "session").reverse()
       .sort((a, b) => ({running:0, idle:1, closed:2})[a.state] - ({running:0, idle:1, closed:2})[b.state]);
+    const byId = new Map(agents.map(agent => [agent.id, agent]));
     const row = agent => {
       const selected = agent.id === state.agentId;
       const isPI = agent === pi;
+      const parent = agent.kind === "session" && agent.parent_id && agent.parent_id !== lab.pi_agent_id
+        ? byId.get(agent.parent_id)?.name : "";
       return `<div class="agent-row ${isPI ? "pi" : ""} ${selected ? "selected" : ""} ${e(agent.state)}">
         <button type="button" class="agent-pick" data-action="agent" data-value="${e(agent.id)}" aria-current="${selected}">
           <span class="dot ${e(agent.state)}" title="${e(agent.state)}"></span>
           <span class="agent-copy"><strong>${e(agent.name)}</strong>
-            <small>${e(harnessName(agent.harness))} · ${agentCost(usage, agent)}${agent.state === "closed" ? " · Closed" : ""}</small>
+            <small>${e(harnessName(agent.harness))} · ${agentCost(usage, agent)}${parent ? " · via " + e(parent) : ""}${agent.state === "closed" ? " · Closed" : ""}</small>
             <code class="dev-only">${e(agent.id)}</code></span></button>
         ${isPI || agent.state === "closed" ? "" : action("close", "Close", agent.id, "agent-close danger flat")}</div>`;
     };
-    const branch = bot => {
-      const children = sessions.filter(session => (owners.has(session.parent_id) ? session.parent_id : lab.pi_agent_id) === bot.id);
-      return row(bot) + (children.length ? `<div class="children" aria-label="Sessions for ${e(bot.name)}">${children.map(row).join("")}</div>` : "");
-    };
-    setContent(document.querySelector("#agents"), `${pi ? branch(pi) : ""}
-      <div class="side-head spread"><span class="eyebrow">Bots &amp; Sessions</span>${opener("spawn-session", "+ Session", "small flat")}</div>
-      ${bots.map(branch).join("") || '<small class="muted">No additional Bots.</small>'}`);
+    setContent(document.querySelector("#pi-agent"), pi ? row(pi) : "");
+    setContent(document.querySelector("#bots-list"), bots.map(row).join("") || '<small class="muted" style="padding:2px 6px">No additional Bots.</small>');
+    setContent(document.querySelector("#agents"), sessions.map(row).join("") || '<small class="muted" style="padding:2px 6px">No Sessions yet.</small>');
     const agent = agentSelected();
     const sidebarClosed = document.querySelector("#sidebar").classList.contains("mobile-closed");
     setContent(document.querySelector("#chat-head"), `<div>${agent ?
@@ -589,14 +598,19 @@ summary{cursor:pointer}
     const title = artifact ? state.artifact.title : moduleTitle(module);
     const isStatic = !artifact && module.kind === "static";
     const fragment = new URLSearchParams({lf_read:state.moduleToken, lab:state.labId});
+    const rev = isStatic && module.revision ? "?v=" + module.revision : "";
     const url = artifact ? state.artifact.url : isStatic
-      ? labPath(state.labId) + "/m/" + id(module.name) + "/#" + fragment : safeUrl(module.url);
-    setContent(controls, `${url ? action("reload", "Reload", "", "flat") +
+      ? labPath(state.labId) + "/m/" + id(module.name) + "/" + rev + "#" + fragment : safeUrl(module.url);
+    setContent(controls, `${action("expand", state.paneExpanded ? "Split view" : "Expand", "", "flat")}
+      ${url ? action("reload", "Reload", "", "flat") +
       externalLink(url, "Open in new tab ↗", "button small flat") : ""}
       ${artifact ? action("dismiss-artifact", "Dismiss", "", "flat")
         : module.name !== "home" ? action("rm", "Remove", module.name, "danger flat") : ""}`);
-    const markup = url ? `<iframe class="frame" title="${e(title)}" referrerpolicy="no-referrer"
-      sandbox="${isStatic ? "allow-scripts" : "allow-scripts allow-forms"}" src="${e(url)}"></iframe>`
+    const hint = !isStatic && url
+      ? `<div class="embed-hint"><span>External site · If blank, this site blocks embedding.</span>${externalLink(url, "Open in new tab ↗")}</div>`
+      : "";
+    const markup = url ? `${hint}<iframe class="frame" title="${e(title)}" referrerpolicy="no-referrer"
+      sandbox="${isStatic ? "allow-scripts allow-popups allow-popups-to-escape-sandbox" : "allow-scripts allow-forms allow-popups"}" src="${e(url)}"></iframe>`
       : '<p class="empty">This Module has no valid URL.</p>';
     if (reload) painted.delete(panel);
     setContent(panel, markup);
@@ -697,7 +711,19 @@ summary{cursor:pointer}
 
   function artifactTitle(url) {
     const {hostname, pathname} = new URL(url);
-    return /^(?:www\.)?wandb\.ai$/.test(hostname) && pathname.includes("/runs/") ? "W&B Run" : hostname;
+    const run = pathname.match(/\/runs\/([A-Za-z0-9_-]+)/);
+    if ((/^(?:www\.)?wandb\.ai$/.test(hostname) || hostname === "forge.coreweave.com") && run)
+      return "W&B Run · " + run[1];
+    if (hostname === "forge.coreweave.com" && pathname.includes("/weave/")) return "Agent Lens";
+    if (/^(?:www\.)?wandb\.ai$/.test(hostname) || (hostname === "forge.coreweave.com" && pathname.startsWith("/wandb/")))
+      return "W&B Project";
+    if (/^(?:www\.)?github\.com$/.test(hostname)) return "GitHub";
+    return hostname;
+  }
+
+  function blocksFraming(url) {
+    const {hostname} = new URL(url);
+    return /^(?:www\.)?(?:wandb\.ai|github\.com)$/.test(hostname) || hostname === "forge.coreweave.com";
   }
 
   function artifactChips(value) {
@@ -714,10 +740,14 @@ summary{cursor:pointer}
     const refs = new Set([...text.matchAll(/\bmodule[: ]+([A-Za-z0-9_-]+)|\x60([A-Za-z0-9_-]+)\x60/gi)]
       .map(match => (match[1] || match[2]).toLowerCase()));
     const modules = state.snapshot.modules.filter(module => refs.has(module.name.toLowerCase()));
-    const urls = new Set([...text.replace(/\x60[^\x60]*\x60/g, "").matchAll(/https?:\/\/[^\s<>"'\x60]+/gi)]
-      .map(match => safeUrl(match[0].replace(/[.,;!?]+$/, "").replace(/\)+$/, ""))).filter(Boolean));
+    const urls = [...new Set([...text.replace(/\x60[^\x60]*\x60/g, "").matchAll(/https?:\/\/[^\s<>"'\x60]+/gi)]
+      .map(match => safeUrl(match[0].replace(/[.,;!?]+$/, "").replace(/\)+$/, ""))).filter(Boolean))];
+    const shown = urls.slice(0, 6);
     const chips = modules.map(module => action("tab", module.name === "home" ? "Home" : module.title || module.name, module.name))
-      .concat([...urls].map(url => action("artifact", artifactTitle(url) + " ↗", url)));
+      .concat(shown.map(url => blocksFraming(url)
+        ? externalLink(url, e(artifactTitle(url)) + " ↗", "button small")
+        : action("artifact", artifactTitle(url) + " ↗", url)));
+    if (urls.length > shown.length) chips.push(`<span class="badge">+${urls.length - shown.length} more links</span>`);
     return chips.length ? `<div class="artifacts" aria-label="Referenced artifacts">${chips.join("")}</div>` : "";
   }
 
@@ -818,6 +848,7 @@ summary{cursor:pointer}
     state.tab = "home";
     state.artifact = null;
     state.paneClosed = false;
+    state.paneExpanded = false;
     state.events = [];
     state.queued = [];
     state.openForms.clear();
@@ -1098,9 +1129,18 @@ summary{cursor:pointer}
       }
       case "pane":
         state.paneClosed = !state.paneClosed;
+        if (state.paneClosed) state.paneExpanded = false;
         document.querySelector(".lab-grid").classList.toggle("pane-closed", state.paneClosed);
+        document.querySelector(".lab-grid").classList.remove("pane-expanded");
         button.textContent = state.paneClosed ? "Show Modules" : "Hide Modules";
         button.setAttribute("aria-expanded", String(!state.paneClosed));
+        break;
+      case "expand":
+        state.paneExpanded = !state.paneExpanded;
+        if (state.paneExpanded) state.paneClosed = false;
+        document.querySelector(".lab-grid").classList.toggle("pane-expanded", state.paneExpanded);
+        document.querySelector(".lab-grid").classList.remove("pane-closed");
+        paintModule();
         break;
       case "artifact": {
         const url = safeUrl(value);

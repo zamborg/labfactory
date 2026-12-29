@@ -3,6 +3,7 @@ from importlib.resources import files
 
 DOC_ALIASES = {
     "lf": "LF.md",
+    "layers": "LAYERS.md",
     "modules": "MODULES.md",
     "adapters": "ADAPTERS.md",
     "modal": "compute/modal.md",

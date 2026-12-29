@@ -68,10 +68,11 @@ def test_tmux_runs_in_persistent_window_and_returns_lines_and_exit_code(tmp_path
         second = await runner.open(AgentShell("session", tmp_path))
         try:
             assert shell.pane_id != second.pane_id
-            command = ("bash", "-c", 'printf "%s\\n%s" "$PWD" "$TEST_VALUE"; exit 7')
+            command = ("bash", "-c", 'printf "%s\\n%s" "$PWD" "$TEST_VALUE"; printf "boom\\n" >&2; exit 7')
             assert [line async for line in runner.run(shell, command, env={"TEST_VALUE": "a 'quoted' value"})] == [
                 str(tmp_path), "a 'quoted' value", 7
             ]
+            assert runner.last_stderr(shell) == "boom"
             assert [line async for line in runner.run(shell, ("true",))] == [0]
             prompt = "Let's measure it; keep $HOME literal."
             check = (

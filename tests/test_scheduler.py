@@ -38,6 +38,9 @@ class FakeRunner:
             yield json.dumps(event)
         yield self.exit_code
 
+    def last_stderr(self, shell):
+        return getattr(self, "stderr_text", "")
+
     async def close(self, shell):
         self.closed.append(shell.agent_id)
 
@@ -91,8 +94,10 @@ def test_session_can_report_to_parent_session_even_on_exit_error(factory):
     store, workspace = factory
     runner = FakeRunner()
     runner.exit_code = 3
+    runner.stderr_text = "auth failed with secret-token-value"
     scheduler = Scheduler(store, runner, {"fake": FakeHarness()})
     with store.transaction():
+        store.put_provider("secret", "model", {"API_KEY": "secret-token-value"}, "")
         for agent_id, parent_id in (("parent", "pi"), ("child", "parent")):
             workspace.create_agent(agent_id, agent_id)
             store.insert("agent", id=agent_id, lab_id="lab", kind="session", parent_id=parent_id,
@@ -105,7 +110,10 @@ def test_session_can_report_to_parent_session_even_on_exit_error(factory):
     assert store.rows('SELECT "from", body, turn_id FROM message WHERE to_agent_id = "parent"') == [
         {"from": "child", "body": "Final report", "turn_id": None}
     ]
-    assert "Turn exited with status 3" in (workspace.agent_dir("child") / "transcript.jsonl").read_text()
+    transcript = (workspace.agent_dir("child") / "transcript.jsonl").read_text()
+    assert "Turn exited with status 3" in transcript
+    assert "auth failed with [REDACTED]" in transcript
+    assert "secret-token-value" not in transcript
 
 
 def test_scheduler_records_reported_spend_from_usage_event(factory):

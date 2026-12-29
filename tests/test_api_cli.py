@@ -157,7 +157,7 @@ def test_workspace_static_modules_transcripts_and_messages(api, tmp_path):
     lab_path = f"/v1/labs/{lab_id}"
     events = f"/v1/agents/{pi}/events"
     assert set(path.name for path in (workspace.path / "docs").iterdir()) == {
-        "LF.md", "MODULES.md", "ADAPTERS.md", "compute",
+        "LF.md", "LAYERS.md", "MODULES.md", "ADAPTERS.md", "compute",
     }
     assert (workspace.path / "docs/compute/modal.md").is_file()
     assert (workspace.path / "docs/compute/cwsandbox.md").is_file()
@@ -178,11 +178,12 @@ def test_workspace_static_modules_transcripts_and_messages(api, tmp_path):
     modules = lab_path + "/modules"
     listing = client.get(modules, headers=factory)
     assert listing.json()[0]["name"] == "home"
+    assert isinstance(listing.json()[0]["revision"], int)
     frame_token = listing.headers["x-lf-module-token"]
     static = f"/labs/{lab_id}/m/home/"
     frame = client.get(static)
     assert frame.status_code == 200
-    assert "sandbox allow-scripts;" in frame.headers["content-security-policy"]
+    assert "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox;" in frame.headers["content-security-policy"]
     read = client.get(lab_path + "/usage", headers={**bearer(frame_token), "Origin": "null"})
     assert read.status_code == 200
     assert read.headers["access-control-allow-origin"] == "null"
@@ -244,6 +245,7 @@ def test_cli_commands_against_live_server(live_api, monkeypatch):
 
     assert "Modal compute connector" in run("docs", "modal", as_json=False)
     assert "CoreWeave Sandbox compute connector" in run("docs", "cwsandbox", as_json=False)
+    assert "Lab Factory Layers" in run("docs", "layers", as_json=False)
     assert run("docs", "lf")["topic"] == "lf"
     assert run("lab", "ls") == []
     lab = run("lab", "create", "CLI Lab", "--tokens", "7", "--harness", "codex")
@@ -282,6 +284,9 @@ def test_cli_commands_against_live_server(live_api, monkeypatch):
     assert child["parent_id"] == session["id"]
     assert run("wake", "--in", "30m")["deliver_at"] >= time.time() + 1795
     assert run("usage")["budget"]["tokens"] == 11
+    recorded = run("record", "compute", "modal", "1.25")
+    assert recorded["totals"]["compute"] == 1.25
+    assert run("usage")["totals"]["compute"] == 1.25
     assert run("module", "ls")[0]["name"] == "home"
     assert run("module", "add", "links", "--kind", "url", "--source", "https://example.com")["name"] == "links"
     assert run("module", "rm", "links")["removed"]

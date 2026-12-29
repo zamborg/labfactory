@@ -97,6 +97,6 @@ the provider environment. Review the plugins' scope before enabling them:
 Claude's plugin can trace all Claude Code sessions on the machine; the
 Codex package documents explicit collection for headless runs.
 
-Run `lf docs lf`, `lf docs modules`, `lf docs adapters`, `lf docs modal`, or
+Run `lf docs lf`, `lf docs layers`, `lf docs modules`, `lf docs adapters`, `lf docs modal`, or
 `lf docs cwsandbox` for the same reference copied into every Lab. Run tests
 with `uv run pytest`.
