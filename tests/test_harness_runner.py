@@ -16,7 +16,7 @@ def test_claude_command_and_events(tmp_path):
     assert argv[:-1] == ("claude", "-p", "--output-format", "stream-json", "--verbose",
                          "--dangerously-skip-permissions", "--resume", "resume-id", "--")
     assert "agents/pi/BOT.md" in argv[-1]
-    assert any("@coreweave/forge-agent-lens-for-claude-code" in command for command in adapter.setup())
+    assert adapter.setup() == (("npm", "install", "-g", "@anthropic-ai/claude-code"),)
     assistant = {"type": "assistant", "message": {"model": "model-a", "content": [
         {"type": "text", "text": "Hi"}, {"type": "tool_use", "name": "Bash", "input": {"command": "pwd"}}
     ]}}
@@ -44,7 +44,7 @@ def test_codex_command_and_events(tmp_path):
     assert CodexHarness(full_auto=False).command(Turn("Hi", tmp_path, role)).argv[:-1] == (
         "codex", "exec", "--json", "--sandbox", "workspace-write"
     )
-    assert any("@coreweave/forge-agent-lens-for-codex" in command for command in adapter.setup())
+    assert adapter.setup() == (("npm", "install", "-g", "@openai/codex"),)
     assert adapter.parse('{"type":"thread.started","thread_id":"id"}') == [{"type": "done", "resume_id": "id"}]
     assert adapter.parse('{"type":"item.completed","item":{"type":"agent_message","text":"Hi"}}') == [
         {"type": "text", "text": "Hi"}

@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 import shutil
 import subprocess
@@ -6,7 +7,10 @@ import tomllib
 from pathlib import Path
 
 
-from labfactory.docs import DOCS
+from labfactory.docs import CORE_DOCS
+
+
+logger = logging.getLogger(__name__)
 
 
 class Workspace:
@@ -32,7 +36,7 @@ class Workspace:
         (self.path / "modules").mkdir()
         docs_dir = self.path / "docs"
         docs_dir.mkdir()
-        for name, content in (DOCS | (docs or {})).items():
+        for name, content in (CORE_DOCS | (docs or {})).items():
             relative = Path(name)
             if relative.is_absolute() or ".." in relative.parts:
                 raise ValueError(f"Invalid documentation path: {name!r}")
@@ -93,10 +97,15 @@ class Workspace:
         return {"name": name, **values}
 
     def modules(self):
-        return [
-            {**tomllib.loads(manifest.read_text(encoding="utf-8")), "name": manifest.parent.name}
-            for manifest in sorted((self.path / "modules").glob("*/module.toml"))
-        ]
+        items = []
+        for manifest in sorted((self.path / "modules").glob("*/module.toml")):
+            try:
+                data = tomllib.loads(manifest.read_text(encoding="utf-8"))
+            except (tomllib.TOMLDecodeError, OSError, UnicodeDecodeError) as error:
+                logger.warning("Skipping malformed module manifest %s: %s", manifest, error)
+                continue
+            items.append({**data, "name": manifest.parent.name})
+        return items
 
     def module_revision(self, name):
         directory = self.module_dir(name)

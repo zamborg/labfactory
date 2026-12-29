@@ -491,6 +491,10 @@ dependencies = [
     { name = "fastapi" },
     { name = "httpx" },
     { name = "uvicorn" },
+]
+
+[package.optional-dependencies]
+tracking = [
     { name = "wandb" },
 ]
 
@@ -506,8 +510,9 @@ requires-dist = [
     { name = "fastapi" },
     { name = "httpx" },
     { name = "uvicorn" },
-    { name = "wandb" },
+    { name = "wandb", marker = "extra == 'tracking'" },
 ]
+provides-extras = ["tracking"]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest" }]

@@ -37,6 +37,8 @@ def test_tracker_prices_by_model_and_preserves_usage_without_price(factory):
     tracker.record_compute("lab", "machine", 1.5, at=4)
     assert tracker.spent("lab") == {"tokens": pytest.approx(0.003), "compute": 1.5}
     assert tracker.spent("lab", agent_id="pi")["compute"] == 0
+    assert tracker.tokens("lab") == {"input": 527, "output": 100, "total": 627}
+    assert tracker.tokens("lab", agent_id="pi") == {"input": 527, "output": 100, "total": 627}
     assert store.get("turn", "unknown")["usage"] == '{"input_tokens": 27}'
     assert len(store.rows("SELECT * FROM usage")) == 3
 

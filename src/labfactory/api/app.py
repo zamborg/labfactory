@@ -44,9 +44,6 @@ def create_app(data_dir, *, api_url="http://127.0.0.1:8765", runner=None, harnes
                     "PATH": os.pathsep.join((str(Path(sys.executable).parent), os.environ.get("PATH", os.defpath))),
                 }
 
-            with store.transaction():
-                if not store.rows("SELECT 1 FROM provider WHERE name = ?", ("modal",)):
-                    store.put_provider("modal", "compute", {}, "docs/compute/modal.md")
             scheduler = Scheduler(store, runner if runner is not None else TmuxRunner(), harnesses, agent_env=agent_env)
             app.state.store = store
             app.state.tokens = tokens

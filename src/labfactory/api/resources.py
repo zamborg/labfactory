@@ -15,7 +15,7 @@ from labfactory.api.models import (
     AgentCreate, ComputeUsageCreate, GrantCreate, LabCreate, LabPatch, MessageCreate, ModuleCreate,
     ProviderWrite, RequestCreate, RequestDecision, timestamp,
 )
-from labfactory.docs import PI_ROLE
+from labfactory.docs import PI_ROLE, resolve_doc
 from labfactory.kernel.workspace import Workspace
 
 
@@ -91,8 +91,15 @@ def _provider_data(db):
     env = db.provider_environments()
     prices = {row["name"]: json.loads(row["price_table"])
               for row in db.rows("SELECT name, price_table FROM provider")}
-    return [{**provider, "prices": prices[provider["name"]], "env_keys": sorted(env[provider["name"]])}
-            for provider in db.providers()]
+    return [
+        {
+            **provider,
+            "doc_content": resolve_doc(provider.get("doc") or ""),
+            "prices": prices[provider["name"]],
+            "env_keys": sorted(env[provider["name"]]),
+        }
+        for provider in db.providers()
+    ]
 
 
 @api.get(routes.PROVIDERS, dependencies=[Depends(authenticate)])
@@ -119,7 +126,12 @@ async def create_lab(payload: LabCreate, request: Request, db=Depends(store)):
     workspace = Workspace(db.data_dir / "labs" / lab_id)
     now = time.time()
     try:
-        workspace.initialize()
+        provider_docs = {
+            f"providers/{provider['name']}.md": resolve_doc(provider["doc"])
+            for provider in db.providers()
+            if provider.get("doc")
+        }
+        workspace.initialize(docs=provider_docs)
         workspace.create_agent(pi_id, PI_ROLE)
         workspace.commit("Initialize Lab workspace")
         with db.transaction():
@@ -272,12 +284,15 @@ async def events(agent_id: str, request: Request, stream: bool = False, db=Depen
 async def usage(lab_id: str, request: Request, db=Depends(store), scope=Depends(authenticate)):
     _lab(db, scope, lab_id)
     tracker = request.app.state.tracker
-    by_agent = {row["id"]: tracker.spent(lab_id, agent_id=row["id"])
-                for row in db.rows("SELECT id FROM agent WHERE lab_id = ?", (lab_id,))}
+    agent_ids = [row["id"] for row in db.rows("SELECT id FROM agent WHERE lab_id = ?", (lab_id,))]
+    by_agent = {agent_id: tracker.spent(lab_id, agent_id=agent_id) for agent_id in agent_ids}
+    tokens_by_agent = {agent_id: tracker.tokens(lab_id, agent_id=agent_id) for agent_id in agent_ids}
     return {
         "rows": db.rows("SELECT * FROM usage WHERE lab_id = ? ORDER BY at, rowid", (lab_id,)),
         "totals": tracker.spent(lab_id),
+        "tokens": tracker.tokens(lab_id),
         "by_agent": by_agent,
+        "tokens_by_agent": tokens_by_agent,
         "budget": tracker.budget(lab_id),
     }
 

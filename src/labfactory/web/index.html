@@ -243,6 +243,13 @@ summary{cursor:pointer}
   }
   const e = escape;
   const id = encodeURIComponent;
+  const tokCount = value => {
+    const n = Number(value) || 0;
+    if (n >= 1e6) return (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M";
+    if (n >= 1e3) return (n / 1e3).toFixed(1).replace(/\.0$/, "") + "K";
+    return String(Math.round(n));
+  };
+  const tokSummary = t => t && t.total ? `${tokCount(t.input)} in / ${tokCount(t.output)} out` : "";
   const money = value => {
     const n = Number(value) || 0;
     const digits = n > 0 && n < 0.01 ? 4 : 2;
@@ -349,7 +356,7 @@ summary{cursor:pointer}
         ${lab ? `<div class="lab-title"><h1>${e(lab.name)}</h1>${badge(lab.state)}
           <code class="dev-only">${e(lab.id)}</code></div>
           <div class="toolbar lab-actions">
-          <small class="budget">Tokens <strong>${money(info.usage.totals.tokens)}</strong> / ${money(info.usage.budget.tokens)}</small>
+          <small class="budget" title="${e(tokSummary(info.usage.tokens))}">Tokens <strong>${money(info.usage.totals.tokens)}</strong> / ${money(info.usage.budget.tokens)}${info.usage.tokens?.total ? ` · ${tokCount(info.usage.tokens.total)} tok` : ""}</small>
           <small class="budget">Compute <strong>${money(info.usage.totals.compute)}</strong> / ${money(info.usage.budget.compute)}</small>
           ${opener("fund", "Fund", "small")}${stateButtons(lab)}</div>` : ""}`);
       return;
@@ -410,7 +417,7 @@ summary{cursor:pointer}
       </tr></thead><tbody>${labs.map(lab => `<tr>
         <td><strong>${e(lab.name)}</strong> ${badge(lab.state)}<br class="dev-only"><code class="dev-only">${e(lab.id)}</code></td>
         ${portfolio ? `<td>${e(harnessName(lab.harness))}</td>` : ""}
-        <td>${meter("", lab.usage.totals.tokens, lab.usage.budget.tokens)}</td>
+        <td>${meter("", lab.usage.totals.tokens, lab.usage.budget.tokens)}${lab.usage.tokens?.total ? `<small class="muted">${e(tokSummary(lab.usage.tokens))}</small>` : ""}</td>
         <td>${meter("", lab.usage.totals.compute, lab.usage.budget.compute)}</td>
         ${portfolio ? `<td>${lab.running}</td><td class="controls">${stateButtons(lab)}
           <a class="button small primary" href="#lab/${id(lab.id)}">Open Lab ${icon("arrow")}</a></td>` : ""}
@@ -432,8 +439,8 @@ summary{cursor:pointer}
           <div class="spread"><h3>${e(provider.name)}</h3>${badge(provider.kind)}</div>
           <div class="keys">${provider.env_keys.map(key => `<code>${e(key)}</code>`).join("") || "<small>No environment keys set</small>"}</div>
           ${prices.length ? `<small>${e(prices.join(" · "))}</small>` : ""}
-          ${provider.doc ? `<details data-provider="${e(provider.name)}" ${opened.has(provider.name) ? "open" : ""}>
-            <summary>Documentation</summary><pre>${e(provider.doc)}</pre></details>` : ""}
+          ${(provider.doc_content || provider.doc) ? `<details data-provider="${e(provider.name)}" ${opened.has(provider.name) ? "open" : ""}>
+            <summary>Documentation</summary><pre>${e(provider.doc_content || provider.doc)}</pre></details>` : ""}
           ${action("edit-provider", "Edit provider", provider.name, "flat")}</div>`;
       }).join("") || '<p class="empty">No providers connected. Add one when your Labs need it.</p>');
       setContent(document.querySelector("#global-usage"), usageTable(labs, false));
@@ -441,8 +448,13 @@ summary{cursor:pointer}
     }
     const pending = requests.filter(item => item.status === "open");
     const total = (slot, envelope) => labs.reduce((sum, lab) => sum + (lab.usage[slot]?.[envelope] || 0), 0);
+    const totalTokens = labs.reduce((acc, lab) => ({
+      input: acc.input + (lab.usage.tokens?.input || 0),
+      output: acc.output + (lab.usage.tokens?.output || 0),
+      total: acc.total + (lab.usage.tokens?.total || 0),
+    }), {input: 0, output: 0, total: 0});
     const counts = [
-      ["Token spend", money(total("totals", "tokens")), money(total("budget", "tokens")) + " granted"],
+      ["Token spend", money(total("totals", "tokens")), money(total("budget", "tokens")) + " granted" + (totalTokens.total ? " · " + tokSummary(totalTokens) : "")],
       ["Compute spend", money(total("totals", "compute")), money(total("budget", "compute")) + " granted"],
       ["Running agents", labs.reduce((sum, lab) => sum + lab.running, 0), "Across all Labs"],
       ["Pending requests", pending.length, "Awaiting a decision"]
@@ -509,7 +521,8 @@ summary{cursor:pointer}
   const agentKind = (agent, lab) => agent.id === lab.pi_agent_id ? "PI" : agent.kind === "bot" ? "Bot" : "Session";
   const agentCost = (usage, agent) => {
     const cost = usage.by_agent[agent.id] || {};
-    return money((cost.tokens || 0) + (cost.compute || 0));
+    const tok = usage.tokens_by_agent?.[agent.id];
+    return money((cost.tokens || 0) + (cost.compute || 0)) + (tok?.total ? ` · ${tokCount(tok.total)} tok` : "");
   };
 
   function paintLab() {

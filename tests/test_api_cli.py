@@ -67,15 +67,16 @@ def test_provider_metadata_never_returns_values_and_factory_token_persists(tmp_p
         assert client.get("/v1/providers").status_code == 401
         assert client.get("/v1/providers", headers=bearer("wrong")).status_code == 401
         headers = bearer(token)
-        modal = client.get("/v1/providers", headers=headers).json()
-        assert modal == [{"name": "modal", "kind": "compute", "doc": "docs/compute/modal.md",
-                          "prices": {}, "env_keys": []}]
+        assert client.get("/v1/providers", headers=headers).json() == []
         prices = {"demo": {"input_tokens": 2.5}}
         put = client.put("/v1/providers/sample", headers=headers, json={
-            "kind": "model", "doc": "Model docs", "prices": prices, "env": {"MODEL_KEY": "synthetic-test-value"}
+            "kind": "model", "doc": "docs/compute/modal.md", "prices": prices, "env": {"MODEL_KEY": "synthetic-test-value"}
         })
-        assert put.json() == {"name": "sample", "kind": "model", "doc": "Model docs",
-                              "prices": prices, "env_keys": ["MODEL_KEY"]}
+        assert put.json()["name"] == "sample"
+        assert put.json()["doc"] == "docs/compute/modal.md"
+        assert "Modal compute connector" in put.json()["doc_content"]
+        assert put.json()["prices"] == prices
+        assert put.json()["env_keys"] == ["MODEL_KEY"]
         listing = client.get("/v1/providers", headers=headers)
         assert "synthetic-test-value" not in listing.text
         bad = client.put("/v1/providers/sample", headers=headers, json={
@@ -99,7 +100,10 @@ def test_scoped_tokens_work_with_own_lab_and_cannot_write_factory_resources(api)
     assert client.get("/v1/providers", headers=agent).status_code == 200
     assert client.get(path1 + "/usage", headers=agent).json() == {
         "rows": [], "totals": {"tokens": 0, "compute": 0},
-        "by_agent": {pi1: {"tokens": 0, "compute": 0}}, "budget": {"tokens": 5, "compute": 1},
+        "tokens": {"input": 0, "output": 0, "total": 0},
+        "by_agent": {pi1: {"tokens": 0, "compute": 0}},
+        "tokens_by_agent": {pi1: {"input": 0, "output": 0, "total": 0}},
+        "budget": {"tokens": 5, "compute": 1},
     }
     own_request = client.post(path1 + "/requests", headers=agent, json={
         "kind": "compute", "amount": 2, "reason": "Batch evaluation",
@@ -157,10 +161,11 @@ def test_workspace_static_modules_transcripts_and_messages(api, tmp_path):
     lab_path = f"/v1/labs/{lab_id}"
     events = f"/v1/agents/{pi}/events"
     assert set(path.name for path in (workspace.path / "docs").iterdir()) == {
-        "LF.md", "LAYERS.md", "MODULES.md", "ADAPTERS.md", "compute",
+        "LF.md", "LAYERS.md", "MODULES.md", "ADAPTERS.md",
     }
-    assert (workspace.path / "docs/compute/modal.md").is_file()
-    assert (workspace.path / "docs/compute/cwsandbox.md").is_file()
+    assert "docs/LAYERS.md" in (workspace.agent_dir(pi) / "BOT.md").read_text()
+    assert "docs/MODULES.md" in (workspace.agent_dir(pi) / "BOT.md").read_text()
+    assert "lf provider ls" in (workspace.agent_dir(pi) / "BOT.md").read_text()
     assert "lf session spawn" in (workspace.agent_dir(pi) / "BOT.md").read_text()
     assert "modules/home/index.html" in (workspace.agent_dir(pi) / "BOT.md").read_text()
     assert workspace._git("status", "--porcelain") == ""
@@ -200,6 +205,12 @@ def test_workspace_static_modules_transcripts_and_messages(api, tmp_path):
     assert client.get(f"/labs/{lab_id}/m/report/outside.txt").status_code == 404
     assert client.delete(modules + "/report", headers=factory).json() == {"name": "report", "removed": True}
     assert client.get(f"/labs/{lab_id}/m/report/").status_code == 404
+    broken = workspace.module_dir("broken")
+    broken.mkdir()
+    (broken / "module.toml").write_text("not valid = [toml", encoding="utf-8")
+    assert [m["name"] for m in client.get(modules, headers=factory).json()] == ["home"]
+    (broken / "module.toml").unlink()
+    broken.rmdir()
 
     assert client.post(f"/v1/agents/{pi}/close", headers=factory).json()["state"] == "closed"
     response = client.get(events + "?stream=1", headers=factory)
@@ -256,9 +267,10 @@ def test_cli_commands_against_live_server(live_api, monkeypatch):
     assert run("lab", "resume", lab_id)["state"] == "active"
     assert run("lab", "fund", "tokens", "4", "--lab", lab_id)["amount_usd"] == 4
     assert run("budget", "show", lab_id)["budget"]["tokens"] == 11
-    assert run("provider", "ls")[0]["name"] == "modal"
+    assert run("provider", "ls") == []
     monkeypatch.setenv("DEMO_KEY", "test-value")
     assert run("provider", "connect", "example", "--kind", "model", "--env", "DEMO_KEY")["env_keys"] == ["DEMO_KEY"]
+    assert run("provider", "connect", "modal", "--kind", "compute", "--doc", "docs/compute/modal.md")["name"] == "modal"
     assert "test-value" not in run("provider", "show", "example", as_json=False)
     assert run("send", pi, "Hello from CLI")["body"] == "Hello from CLI"
     assert [m["body"] for m in run("inbox", pi)] == ["Hello from CLI"]

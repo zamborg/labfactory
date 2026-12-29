@@ -55,3 +55,27 @@ class Tracker:
             for row in self.store.rows(sql + " GROUP BY envelope", args)
         })
         return totals
+
+    def tokens(self, lab_id, *, agent_id=None):
+        sql = (
+            "SELECT turn.usage FROM turn JOIN agent ON agent.id = turn.agent_id "
+            "WHERE agent.lab_id = ? AND turn.usage IS NOT NULL"
+        )
+        args = (lab_id,)
+        if agent_id is not None:
+            sql += " AND turn.agent_id = ?"
+            args += (agent_id,)
+        input_tokens = 0
+        output_tokens = 0
+        for row in self.store.rows(sql, args):
+            try:
+                usage = json.loads(row["usage"])
+            except (TypeError, ValueError):
+                continue
+            if not isinstance(usage, dict):
+                continue
+            input_tokens += int(usage.get("input_tokens") or 0)
+            input_tokens += int(usage.get("cache_creation_input_tokens") or 0)
+            input_tokens += int(usage.get("cache_read_input_tokens") or 0)
+            output_tokens += int(usage.get("output_tokens") or 0)
+        return {"input": input_tokens, "output": output_tokens, "total": input_tokens + output_tokens}

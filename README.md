@@ -47,8 +47,9 @@ connecting that provider. The JSON format is
 `{"EXACT_MODEL_ID":{"input_tokens":3,"output_tokens":15}}`; substitute your
 model's actual rates in USD per million tokens. With no matching price, the
 Factory uses harness-reported spend when available; otherwise it records the
-token counts at $0. Local compute is
-not priced automatically, and Modal spend is not imported in this slice.
+token counts at $0. Both dollar spend and input/output token counts appear in
+`lf usage` and the UI. Providers exist only when explicitly connected. Record
+remote compute spend with `lf record compute PROVIDER AMOUNT_USD`.
 
 ## Try the loop
 
@@ -64,7 +65,7 @@ for each action.
 lf lab create "Run smoke test" --harness claude --tokens 5 --compute 0
 # Copy the Lab id and pi_agent_id from the output.
 export LF_LAB_ID=<lab-id>
-lf send <pi-agent-id> "Spawn one local Session. Have it use the installed Python wandb SDK to create a real online W&B Run in WANDB_ENTITY/WANDB_PROJECT, log a small loss curve, finish the run, and send the Run URL back to you. Add that URL to the Lab homepage."
+lf send <pi-agent-id> "Spawn one local Session. Have it use `uv run --with wandb` (or the optional `tracking` extra) to create a real online W&B Run in WANDB_ENTITY/WANDB_PROJECT, log a small loss curve, finish the run, and send the Run URL back to you. Add that URL to the Lab homepage."
 lf ls
 lf logs <pi-agent-id>
 lf logs <session-id>
@@ -98,5 +99,6 @@ Claude's plugin can trace all Claude Code sessions on the machine; the
 Codex package documents explicit collection for headless runs.
 
 Run `lf docs lf`, `lf docs layers`, `lf docs modules`, `lf docs adapters`, `lf docs modal`, or
-`lf docs cwsandbox` for the same reference copied into every Lab. Run tests
-with `uv run pytest`.
+`lf docs cwsandbox` for reference docs (`LF.md`, `LAYERS.md`, `MODULES.md`, and
+`ADAPTERS.md` are copied into every Lab, along with docs for connected
+providers). Run tests with `uv run pytest`.

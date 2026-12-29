@@ -10,12 +10,12 @@ set `LF_LAB_ID` and let `lf` read the Factory token from the data directory.
 - `lf bot spawn --role "Maintain the literature review" "Literature"` creates a persistent Bot.
 - `lf session spawn "Run the experiment and report evidence"` starts a bounded Session.
   Add `--harness claude` or `--harness codex` to override your current harness.
-- `lf logs AGENT` shows the transcript; `lf usage` and `lf budget show` report spend and grants.
+- `lf logs AGENT` shows the transcript; `lf usage` reports spend, token counts (input/output), and budgets; `lf budget show` shows grants.
 - `lf record compute PROVIDER AMOUNT_USD` records remote compute spend (e.g. from CoreWeave or Modal) in the Lab usage ledger.
 - `lf module ls`, `lf module add NAME --kind url --source URL`, and `lf module rm NAME`
   manage directory-backed Modules. Edit `modules/home/index.html` directly.
 - `lf request budget compute 10 --reason "Why more compute helps"` records a request; it gates nothing.
-- `lf provider ls` and `lf provider show NAME` describe providers without exposing credentials.
+- `lf provider ls` and `lf provider show NAME` list connected providers and their docs without exposing credentials.
 - `lf docs layers` explains the five Lab Factory layers and seams.
 
 Only the Factory owner can connect providers, create or control Labs, add

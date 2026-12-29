@@ -61,3 +61,7 @@ def test_workspace_modules_validate_kind_and_protect_home(factory):
             workspace.add_module(name, title=name, kind=kind, entry=entry)
     with pytest.raises(ValueError, match="home"):
         workspace.remove_module("home")
+    broken = workspace.module_dir("broken")
+    broken.mkdir()
+    (broken / "module.toml").write_text("bad = [toml", encoding="utf-8")
+    assert [m["name"] for m in workspace.modules()] == ["home"]

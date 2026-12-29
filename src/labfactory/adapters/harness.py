@@ -47,10 +47,7 @@ class ClaudeCodeHarness:
         self.model = model
 
     def setup(self):
-        return (
-            ("npm", "install", "-g", "@anthropic-ai/claude-code", "@coreweave/forge-agent-lens-for-claude-code"),
-            ("forge-agent-lens-for-claude-code", "install", "--non-interactive", "--source=local"),
-        )
+        return (("npm", "install", "-g", "@anthropic-ai/claude-code"),)
 
     def command(self, turn):
         argv = ["claude", "-p", "--output-format", "stream-json", "--verbose", "--dangerously-skip-permissions"]
@@ -93,17 +90,13 @@ class ClaudeCodeHarness:
 
 
 class CodexHarness:
-    def __init__(self, *, model=None, full_auto=True, trace=False, network_access=False):
+    def __init__(self, *, model=None, full_auto=True, network_access=False):
         self.model = model
         self.full_auto = full_auto
-        self.trace = trace
         self.network_access = network_access
 
     def setup(self):
-        return (
-            ("npm", "install", "-g", "@openai/codex", "@coreweave/forge-agent-lens-for-codex"),
-            ("forge-agent-lens-for-codex", "install"),
-        )
+        return (("npm", "install", "-g", "@openai/codex"),)
 
     def command(self, turn):
         argv = ["codex", "exec"]
@@ -118,8 +111,6 @@ class CodexHarness:
             argv.extend(("--model", self.model))
         if turn.resume_id:
             argv.append(turn.resume_id)
-        if self.trace:
-            argv = ["forge-agent-lens-for-codex", "run", "--", *argv]
         return Command((*argv, _prompt(turn)), model=self.model)
 
     def parse(self, line):
