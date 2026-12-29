@@ -329,6 +329,14 @@ def wake(agent_id, delay, message, as_json):
 @main.command()
 @click.argument("agent_id", required=False)
 @_json_option
+def inbox(agent_id, as_json):
+    """List queued messages for an agent."""
+    _call(as_json, "GET", routes.MESSAGES.format(agent_id=_agent(agent_id)))
+
+
+@main.command()
+@click.argument("agent_id", required=False)
+@_json_option
 def logs(agent_id, as_json):
     """Read an agent transcript."""
     _call(as_json, "GET", routes.EVENTS.format(agent_id=_agent(agent_id)))

@@ -170,6 +170,7 @@ def test_workspace_static_modules_transcripts_and_messages(api, tmp_path):
     assert client.get(events, headers=factory).json() == [{"type": "text", "text": "Evidence"}]
     inbox = f"/v1/agents/{pi}/messages"
     assert client.post(inbox, headers=factory, json={"body": "Hi", "deliver_at": 0}).json()["deliver_at"] == 0
+    assert [m["body"] for m in client.get(inbox, headers=factory).json()] == ["Hi"]
     assert client.post(inbox, headers=factory, json={
         "body": "Hi", "deliver_at": 0, "delay_seconds": 1
     }).status_code == 422
@@ -258,6 +259,7 @@ def test_cli_commands_against_live_server(live_api, monkeypatch):
     assert run("provider", "connect", "example", "--kind", "model", "--env", "DEMO_KEY")["env_keys"] == ["DEMO_KEY"]
     assert "test-value" not in run("provider", "show", "example", as_json=False)
     assert run("send", pi, "Hello from CLI")["body"] == "Hello from CLI"
+    assert [m["body"] for m in run("inbox", pi)] == ["Hello from CLI"]
     assert run("logs", pi) == []
 
     monkeypatch.setenv("LF_TOKEN", live_api.state.tokens.issue_agent(lab_id, pi))

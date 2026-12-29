@@ -139,6 +139,7 @@ label{display:grid;gap:4px;font-weight:650;color:var(--muted);font-size:12px;min
 .transcript .empty-area{margin:auto}
 .event{max-width:100%;overflow-wrap:anywhere;flex:none}
 .event.message{align-self:flex-end;background:var(--tint);border-radius:13px 13px 3px 13px;max-width:92%;padding:9px 12px}
+.event.queued{border:1px dashed var(--line);opacity:.82}
 .event.text{align-self:stretch}
 .event-label{display:block;margin-bottom:4px;font-size:11px;font-weight:700}
 summary{cursor:pointer}
@@ -226,7 +227,7 @@ summary{cursor:pointer}
   const factoryToken = tokenTag.content;
   tokenTag.remove();
   const state = {
-    labId: null, agentId: null, tab: "home", snapshot: null, events: [],
+    labId: null, agentId: null, tab: "home", snapshot: null, events: [], queued: [],
     page: "labs", command: "", openForms: new Set(), moduleToken: "", busy: false, version: 0,
     dev: localStorage.getItem("lf-dev") === "true", artifact: null, paneClosed: false
   };
@@ -745,6 +746,11 @@ summary{cursor:pointer}
         return `<details class="event activity dev-only" data-event="${index}"><summary>Token usage</summary>
           <pre>${e(pretty(event.usage))}</pre></details>`;
       return "";
+    }).join("") + state.queued.map(item => {
+      const sender = item.from === "human" ? "You"
+        : item.from === "system" ? "System" : agents.find(a => a.id === item.from)?.name || "Agent";
+      return `<article class="event message queued"><small class="event-label">${e(sender)} · queued</small>
+        <div class="markdown">${markdown(item.body)}</div></article>`;
     }).join("") || `<div class="empty empty-area"><span class="empty-icon">${icon("chat")}</span>
       <h3>${agent?.state === "closed" ? "No messages" : agent?.id === lab.pi_agent_id ? "Start with your PI" : "No messages yet"}</h3>
       <p>${agent?.state === "closed" ? "This conversation is closed." : "Send a message to begin."}</p></div>`;
@@ -787,9 +793,13 @@ summary{cursor:pointer}
     state.snapshot = {lab, agents, usage, modules:modules.data};
     if (!agents.some(agent => agent.id === state.agentId)) state.agentId = lab.pi_agent_id;
     const agent = state.agentId;
-    const events = await api(agentPath(agent) + "/events");
+    const [events, queued] = await Promise.all([
+      api(agentPath(agent) + "/events"),
+      api(agentPath(agent) + "/messages")
+    ]);
     if (version !== state.version || agent !== state.agentId) return;
     state.events = events;
+    state.queued = queued;
     if (render) renderLab();
     else {
       paintLab();
@@ -809,6 +819,7 @@ summary{cursor:pointer}
     state.artifact = null;
     state.paneClosed = false;
     state.events = [];
+    state.queued = [];
     state.openForms.clear();
     say("");
     view.innerHTML = '<p class="empty">Loading…</p>';
@@ -996,6 +1007,7 @@ summary{cursor:pointer}
           else if (["bot", "session"].includes(element.dataset.form)) {
             state.agentId = data.id;
             state.events = [];
+            state.queued = [];
             const compose = document.querySelector("#chat-form form");
             compose.reset();
             resizeComposer(compose.elements.message);
@@ -1063,6 +1075,7 @@ summary{cursor:pointer}
         state.agentId = value;
         const version = ++state.version;
         state.events = [];
+        state.queued = [];
         paintLab();
         paintEvents(true);
         const compose = document.querySelector('#chat-form form');
@@ -1070,8 +1083,11 @@ summary{cursor:pointer}
         resizeComposer(compose.elements.message);
         updateForm(compose);
         try {
-          const events = await api(agentPath(value) + "/events");
-          if (version === state.version) { state.events = events; paintEvents(true); }
+          const [events, queued] = await Promise.all([
+            api(agentPath(value) + "/events"),
+            api(agentPath(value) + "/messages")
+          ]);
+          if (version === state.version) { state.events = events; state.queued = queued; paintEvents(true); }
         } catch (error) { if (version === state.version) say(error.message, true); }
         break;
       }

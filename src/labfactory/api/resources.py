@@ -215,6 +215,15 @@ async def close_agent(agent_id: str, request: Request, db=Depends(store), scope=
     return {**agent, "state": "closed"}
 
 
+@api.get(routes.MESSAGES)
+async def list_messages(agent_id: str, db=Depends(store), scope=Depends(authenticate)):
+    _agent(db, scope, agent_id)
+    return db.rows(
+        "SELECT * FROM message WHERE to_agent_id = ? AND turn_id IS NULL ORDER BY deliver_at, rowid",
+        (agent_id,),
+    )
+
+
 @api.post(routes.MESSAGES, status_code=201)
 async def send_message(agent_id: str, payload: MessageCreate, db=Depends(store), scope=Depends(authenticate)):
     agent = _agent(db, scope, agent_id)
