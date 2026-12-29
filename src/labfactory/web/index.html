@@ -77,7 +77,7 @@ td.controls{width:1%;white-space:nowrap}
 .meter{min-width:106px}
 .track{height:4px;border-radius:6px;background:var(--wash);overflow:hidden;margin-top:5px}
 .fill{height:100%;background:var(--blue)}
-.provider-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:10px}
+.provider-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px}
 .setup-card{display:grid;gap:6px;align-content:start;overflow-wrap:anywhere;background:var(--side)}
 .setup-card button{justify-self:start}
 .keys{display:flex;gap:5px;flex-wrap:wrap}
@@ -158,6 +158,7 @@ body.resizing iframe{pointer-events:none}
 .agent-pick[aria-current=true],.module-pick[aria-current=true]{background:var(--tint);color:var(--blue)}
 .agent-row.pi .agent-pick{border-color:var(--line)}
 .agent-copy{min-width:0;display:grid;line-height:1.35;overflow-wrap:anywhere}
+.agent-copy strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .agent-copy small{font-size:11px}
 .agent-copy code,.lab-title code{color:var(--muted);font-size:10px;overflow-wrap:anywhere}
 .agent-close{opacity:0}
@@ -217,7 +218,9 @@ summary{cursor:pointer}
 .tabs{position:relative;display:flex;align-items:center;gap:3px;overflow-x:auto;min-width:0}
 .tabs button{background:transparent;border-color:transparent}
 .tabs button[aria-selected=true],.tabs button[aria-pressed=true]{color:var(--blue);background:var(--tint)}
-.workspace-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.workspace-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:nowrap}
+.workspace-head .toolbar{flex:none;margin-left:auto}
+@media(max-width:1200px){.workspace-head .tabs button{padding:5px 7px;font-size:12.5px}.workspace-head .toolbar button{padding:5px 7px;font-size:12.5px}}
 .module-content{display:flex;flex-direction:column;min-height:0;flex:1}
 .module-content>.inline-form{overflow:auto}
 .frame{width:100%;flex:1;min-height:0;background:#fff;border:0}
@@ -588,7 +591,10 @@ summary{cursor:pointer}
   const agentCost = (usage, agent) => {
     const cost = usage.by_agent[agent.id] || {};
     const tok = usage.tokens_by_agent?.[agent.id];
-    return money((cost.tokens || 0) + (cost.compute || 0)) + (tok?.total ? ` · ${tokCount(tok.total)} tok` : "");
+    const parts = [money(cost.tokens || 0)];
+    if (tok?.total) parts.push(`${tokCount(tok.total)} tok`);
+    if (cost.compute) parts.push(`+${money(cost.compute)} compute`);
+    return parts.join(" · ");
   };
 
   function paintLab() {
@@ -607,7 +613,7 @@ summary{cursor:pointer}
       return `<div class="agent-row ${isPI ? "pi" : ""} ${selected ? "selected" : ""} ${e(agent.state)}">
         <button type="button" class="agent-pick" data-action="agent" data-value="${e(agent.id)}" aria-current="${selected}">
           <span class="dot ${e(agent.state)}" title="${e(agent.state)}"></span>
-          <span class="agent-copy"><strong>${e(agent.name)}</strong>
+          <span class="agent-copy"><strong title="${e(agent.name)}">${e(agent.name)}</strong>
             <small>${e(harnessName(agent.harness))} · ${agentCost(usage, agent)}${parent ? " · via " + e(parent) : ""}${agent.state === "closed" ? " · Closed" : ""}</small>
             <code class="dev-only">${e(agent.id)}</code></span></button>
         ${isPI || agent.state === "closed" ? "" : action("close", "Close", agent.id, "agent-close danger flat")}</div>`;
@@ -896,7 +902,7 @@ summary{cursor:pointer}
             sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
             srcdoc="${e(fv.text || "")}"></iframe>`;
         } else if (fv.kind === "markdown" && !state.fileRaw) {
-          contentHtml = `<div class="markdown">${markdown(fv.text || "")}</div>`;
+          contentHtml = `<div class="markdown">${markdown(fv.text || "", 0, false)}</div>`;
         } else if (fv.kind === "image" && fv.blobUrl) {
           contentHtml = `<img class="file-img" src="${e(fv.blobUrl)}" alt="${e(sel)}">`;
         } else if (fv.kind === "binary") {
@@ -1085,7 +1091,7 @@ summary{cursor:pointer}
     return result + e(text.slice(end));
   }
 
-  function markdown(value, depth = 0) {
+  function markdown(value, depth = 0, breaks = true) {
     if (depth > 5) return `<p>${e(value)}</p>`;
     const lines = String(value ?? "").replace(/\r\n?/g, "\n").split("\n");
     const fence = /^ {0,3}(\x60{3,}|~{3,})\s*([^\s\x60~]*)\s*$/;
@@ -1116,7 +1122,7 @@ summary{cursor:pointer}
       else if (quote.test(line)) {
         const contents = [line.replace(quote, "")];
         while (i < lines.length && quote.test(lines[i])) contents.push(lines[i++].replace(quote, ""));
-        blocks.push(`<blockquote>${markdown(contents.join("\n"), depth + 1)}</blockquote>`);
+        blocks.push(`<blockquote>${markdown(contents.join("\n"), depth + 1, breaks)}</blockquote>`);
       } else if ((match = line.match(list))) {
         const ordered = Boolean(match[2]);
         const tag = ordered ? "ol" : "ul";
@@ -1144,7 +1150,15 @@ summary{cursor:pointer}
         while (lines[i]?.trim() && ![fence, heading, quote, rule, list].some(pattern => pattern.test(lines[i])) && !isTable(i)) {
           paragraph.push(lines[i++]);
         }
-        blocks.push(`<p>${paragraph.map(part => inlineMarkdown(part)).join("<br>")}</p>`);
+        const html = breaks
+          ? paragraph.map(part => inlineMarkdown(part)).join("<br>")
+          : paragraph.reduce((acc, part, idx) => {
+              if (!idx) return inlineMarkdown(part);
+              const prev = paragraph[idx - 1];
+              const hard = /(?: {2}|\\)$/.test(prev);
+              return (hard ? acc.replace(/\\$/, "") + "<br>" : acc + " ") + inlineMarkdown(part.trimStart());
+            }, "");
+        blocks.push(`<p>${html}</p>`);
       }
     }
     return blocks.join("");
