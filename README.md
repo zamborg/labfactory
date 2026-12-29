@@ -68,7 +68,8 @@ export LF_LAB_ID=<lab-id>
 lf send <pi-agent-id> "Spawn one local Session. Have it use `uv run --with wandb` (or the optional `tracking` extra) to create a real online W&B Run in WANDB_ENTITY/WANDB_PROJECT, log a small loss curve, finish the run, and send the Run URL back to you. Add that URL to the Lab homepage."
 lf ls
 lf logs <pi-agent-id>
-lf logs <session-id>
+lf logs -f <session-id>    # follow it live
+lf cancel <session-id>     # stop its current turn; send a message to redirect it
 lf usage
 ```
 
@@ -86,6 +87,9 @@ for the Run. Use **Open in new tab** if W&B blocks embedding. Replace
   For a custom directory set `LF_DATA_DIR` in both terminals (or pass
   `lf serve --data-dir DIR` and set `LF_DATA_DIR` in the client).
   `LF_API_URL` points the CLI at a different local port.
+- `lf preview add NAME --port PORT` shows a web app running on this machine under
+  **Computer → Apps**. Codex agents need `LF_CODEX_SANDBOX=danger-full-access` set on
+  the server to keep such apps running on Linux; this removes Codex's command sandbox.
 - Keep the service on loopback. The local UI has Factory credentials,
   and agents run code under your OS account. Keep the data directory
   private and use trusted Modules, prompts, and providers.

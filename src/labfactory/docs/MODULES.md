@@ -21,8 +21,8 @@ Set `title` and `kind`; `description` and `owner` (agent ID) are optional.
   API or use **Open in new tab**.
 
 `home` is a static Module created with every Lab. It can't be removed.
-Modules keep their state within their own directory. Processes and terminal
-viewers are not part of this slice.
+Modules keep their state within their own directory. For an app with its own
+server, use `lf preview add NAME --port PORT` instead of a Module (see LF.md).
 
 Module frames are sandboxed. To read the Factory API from a Module opened by
 the web app, use the short-lived, Lab-scoped token in the frame URL's fragment:

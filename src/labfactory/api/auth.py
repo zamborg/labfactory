@@ -1,3 +1,4 @@
+import hashlib
 import hmac
 import json
 import os
@@ -46,6 +47,14 @@ class Tokens:
 
     def _issue(self, kind, lab_id, agent_id):
         return self.cipher.encrypt(json.dumps([kind, lab_id, agent_id]).encode()).decode("ascii")
+
+    def preview_key(self, lab_id, name):
+        """A stable capability for one preview, carried in its URL path.
+
+        Preview pages run in an opaque origin, where the browser sends no cookies.
+        """
+        message = f"preview:{lab_id}:{name}".encode()
+        return hmac.new(self.factory_token.encode("ascii"), message, hashlib.sha256).hexdigest()[:32]
 
     def read(self, token):
         try:

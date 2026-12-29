@@ -1,18 +1,24 @@
 import json
 import os
+import shutil
 import socket
 import stat
 import sys
 import threading
 import time
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 import uvicorn
 from click.testing import CliRunner
+from fastapi import FastAPI, Request, WebSocket
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from labfactory.adapters.harness import Command, Turn
+from labfactory.adapters.runner import TmuxRunner
 from labfactory.api import create_app
 from labfactory.cli import main
 from labfactory.kernel.workspace import Workspace
@@ -124,6 +130,11 @@ def test_scoped_tokens_work_with_own_lab_and_cannot_write_factory_resources(api)
         ("GET", path2 + "/files", None),
         ("GET", path2 + "/files/docs/LF.md", None),
         ("GET", path2 + "/activity", None),
+        ("GET", path2 + "/previews", None),
+        ("POST", path2 + "/previews", {"name": "app", "port": 9000}),
+        ("DELETE", path2 + "/previews/app", None),
+        ("GET", path2 + "/previews/app/", None),
+        ("POST", f"/v1/agents/{pi2}/cancel", None),
         ("GET", f"/v1/agents/{pi2}/events", None),
         ("GET", f"/labs/{lab2}/m/home/", None),
         ("POST", f"/v1/agents/{pi2}/messages", {"body": "out of scope"}),
@@ -215,12 +226,17 @@ def test_workspace_static_modules_transcripts_and_messages(api, tmp_path):
     (broken / "module.toml").unlink()
     broken.rmdir()
 
-    assert client.post(f"/v1/agents/{pi}/close", headers=factory).json()["state"] == "closed"
+    assert client.post(f"/v1/agents/{pi}/close", headers=factory).status_code == 409
+    assert client.get(f"/v1/agents/{pi}", headers=factory).json()["state"] == "idle"
+    bot = client.post(lab_path + "/agents", headers=factory, json={"kind": "bot", "name": "Bot"}).json()["id"]
+    workspace.append_event(bot, {"type": "text", "text": "Evidence"})
+    events, inbox = f"/v1/agents/{bot}/events", f"/v1/agents/{bot}/messages"
+    assert client.post(f"/v1/agents/{bot}/close", headers=factory).json()["state"] == "closed"
     response = client.get(events + "?stream=1", headers=factory)
     assert response.headers["content-type"].startswith("text/event-stream")
     assert 'data: {"type": "text", "text": "Evidence"}' in response.text
     assert client.post(inbox, headers=factory, json={"body": "Closed"}).status_code == 409
-    assert client.get(events, headers=bearer(app.state.tokens.issue_agent(lab_id, pi))).status_code == 401
+    assert client.get(events, headers=bearer(app.state.tokens.issue_agent(lab_id, bot))).status_code == 401
 
 
 def test_workspace_files_and_activity_endpoints(api, tmp_path):
@@ -354,6 +370,15 @@ def test_cli_commands_against_live_server(live_api, monkeypatch):
     assert any(item["path"] == "docs/LF.md" for item in listed_files)
     assert "# Lab Factory CLI" in run("files", "cat", "docs/LF.md", as_json=False)
     assert run("files", "cat", "docs/LF.md")["path"] == "docs/LF.md"
+    added = run("preview", "add", "dashboard", "--port", "9")
+    assert (added["name"], added["port"], added["live"], added["agent_id"]) == ("dashboard", 9, False, session["id"])
+    assert run("preview", "add", "dashboard", "--port", "10", "--keep-prefix")["keep_prefix"] is True
+    assert [(item["name"], item["port"]) for item in run("preview", "ls")] == [("dashboard", 10)]
+    assert run("preview", "rm", "dashboard")["removed"]
+    assert cli.invoke(main, ["preview", "rm", "dashboard"]).exit_code == 1
+    assert cli.invoke(main, ["preview", "add", "bad", "--port", "70000"]).exit_code == 2
+    idle = cli.invoke(main, ["cancel", pi])
+    assert idle.exit_code == 1 and "not running a turn" in idle.output
     commits = run("activity")
     assert commits and commits[0]["subject"] == "Initialize Lab workspace"
     requested = run("request", "budget", "compute", "3", "--reason", "Another batch")
@@ -386,6 +411,9 @@ def test_background_scheduler_passes_scoped_cli_environment(tmp_path):
             yield "Test PI response"
             yield 0
 
+        async def alive(self, shell):
+            return True
+
         async def close(self, shell):
             pass
 
@@ -411,3 +439,162 @@ def test_background_scheduler_passes_scoped_cli_environment(tmp_path):
         assert str(Path(sys.executable).parent) in runner.env["PATH"].split(os.pathsep)
         scope = app.state.tokens.read(runner.env["LF_TOKEN"])
         assert (scope.kind, scope.lab_id, scope.agent_id) == ("lab", lab["id"], pi)
+
+
+def test_event_stream_resumes_and_snapshot_folds_deltas(api):
+    client, _, factory = api
+    lab = make_lab(client, factory)
+    bot = client.post(f"/v1/labs/{lab['id']}/agents", headers=factory, json={"kind": "bot", "name": "Bot"}).json()["id"]
+    workspace = Workspace(lab["workspace_path"])
+    events = [
+        {"type": "delta", "text": "Hel", "turn_id": "1"}, {"type": "delta", "text": "lo", "turn_id": "1"},
+        {"type": "text", "text": "Hello", "turn_id": "1"},
+        {"type": "delta", "text": "Wor", "turn_id": "1"}, {"type": "delta", "text": "ld", "turn_id": "1"},
+    ]
+    for event in events:
+        workspace.append_event(bot, event)
+    path = f"/v1/agents/{bot}/events"
+    assert client.get(path, headers=factory).json() == [events[2], {"type": "delta", "text": "World", "turn_id": "1"}]
+
+    client.post(f"/v1/agents/{bot}/close", headers=factory)  # so that the stream ends
+
+    def stream(query="", **headers):
+        text = client.get(path + "?stream=true" + query, headers={**factory, **headers}).text
+        assert 'event: agent\ndata: {"state": "closed"}' in text
+        frames = [frame.split("\n") for frame in text.split("\n\n") if frame.startswith("id: ")]
+        return [(frame[0][4:], json.loads(frame[1][6:])) for frame in frames]
+
+    sent = stream()
+    assert [event for _, event in sent] == events
+    assert stream(f"&after={sent[1][0]}") == stream(**{"Last-Event-ID": sent[1][0]}) == sent[2:]
+    assert client.get(path + "?stream=true&after=3", headers=factory).status_code == 400
+
+
+@pytest.fixture
+def web_app():
+    """A small app on a loopback port that reports what it received."""
+    app = FastAPI()
+
+    @app.get("/redirect")
+    def redirect():
+        return RedirectResponse("/landing?x=1")
+
+    @app.websocket("/socket")
+    async def echo(socket: WebSocket):
+        await socket.accept()
+        await socket.send_json({"origin": socket.headers["origin"], "said": await socket.receive_text()})
+        await socket.close()
+
+    @app.api_route("/{path:path}", methods=["GET", "POST"])
+    async def inspect(path: str, request: Request):
+        return JSONResponse(
+            {"path": path, "query": request.url.query, "headers": dict(request.headers),
+             "body": (await request.body()).decode()},
+            headers={"Set-Cookie": "app=1", "X-Frame-Options": "DENY", "X-App": "yes"},
+        )
+
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
+    thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+    thread.start()
+    while not server.started:
+        time.sleep(0.02)
+    yield sock.getsockname()[1]
+    server.should_exit = True
+    thread.join(timeout=10)
+    sock.close()
+
+
+def test_preview_registry_and_proxy(api, web_app):
+    client, app, factory = api
+    lab_id = make_lab(client, factory)["id"]
+    path = f"/v1/labs/{lab_id}/previews"
+
+    def add(**body):
+        return client.post(path, headers=factory, json=body)
+
+    for bad in ({"port": 0}, {"port": 65536}, {"port": "80"}, {"port": 8765}, {"port": 9000, "host": "example.com"},
+                {"port": 9000, "name": "../x"}):
+        assert add(**{"name": "app", **bad}).status_code == 422, bad
+    created = add(name="app", port=web_app)
+    assert created.status_code == 201 and created.json()["live"] is True
+    url = created.json()["url"]
+    assert [item["url"] for item in client.get(path, headers=factory).json()] == [url]
+
+    client.cookies.clear()
+    page = client.get(url + "a%20b/c?q=1", headers={
+        "Authorization": "Bearer secret", "Cookie": "lf_module=secret", "Origin": "null",
+    })
+    seen = page.json()
+    assert (seen["path"], seen["query"]) == ("a b/c", "q=1")
+    assert "secret" not in page.text
+    assert seen["headers"]["host"] == f"127.0.0.1:{web_app}"
+    assert seen["headers"]["origin"] == f"http://127.0.0.1:{web_app}"
+    assert seen["headers"]["x-forwarded-prefix"] == url.rstrip("/")
+    assert page.headers["x-app"] == "yes"
+    assert "set-cookie" not in page.headers and "x-frame-options" not in page.headers
+    assert page.headers["content-security-policy"].startswith("sandbox ")
+    assert "allow-same-origin" not in page.headers["content-security-policy"]
+    assert page.headers["access-control-allow-origin"] == "null"
+    assert client.post(url + "save", content="hello").json()["body"] == "hello"
+    preflight = client.options(url + "save", headers={"Origin": "null", "Access-Control-Request-Method": "POST"})
+    assert preflight.status_code == 204 and preflight.headers["access-control-allow-methods"] == "POST"
+    moved = client.get(url + "redirect", follow_redirects=False)
+    assert moved.headers["location"] == url + "landing?x=1"
+    with client.websocket_connect(url + "socket") as connection:
+        connection.send_text("hi")
+        assert connection.receive_json() == {"origin": f"http://127.0.0.1:{web_app}", "said": "hi"}
+
+    assert client.get(f"{path}/app/").status_code == 401
+    assert client.get(f"{path}/app/~{'0' * 32}/").status_code == 401
+    assert client.get(f"{path}/app/plain", headers=factory).json()["path"] == "plain"
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect(f"{path}/app/~wrong/socket"):
+            pass
+
+    assert add(name="app", port=web_app, keep_prefix=True).json()["url"] == url
+    assert client.get(url + "x").json()["path"] == url.lstrip("/") + "x"
+
+    with socket.socket() as unused:
+        unused.bind(("127.0.0.1", 0))
+        assert add(name="off", port=unused.getsockname()[1]).json()["live"] is False
+        off = next(item for item in client.get(path, headers=factory).json() if item["name"] == "off")
+        assert client.get(off["url"]).status_code == 502
+        assert "offline" in client.get(off["url"], headers={"Accept": "text/html"}).text
+    assert client.delete(f"{path}/app", headers=factory).json() == {"name": "app", "removed": True}
+    assert client.get(url).status_code == 401
+
+
+@pytest.mark.skipif(shutil.which("tmux") is None, reason="tmux not installed")
+def test_cancel_endpoint_stops_a_live_tmux_turn(tmp_path):
+    class Harness:
+        def command(self, turn):
+            return Command(("bash", "-c", "echo started; sleep 60") if "slow" in turn.prompt else ("echo", "quick"))
+
+        def parse(self, line):
+            return [{"type": "text", "text": line}]
+
+    runner = TmuxRunner(socket_name=f"lf-test-{uuid4().hex}", poll_interval=0.01)
+    app = create_app(tmp_path, runner=runner, harnesses={"claude": Harness()})
+    with TestClient(app) as client:
+        factory = bearer((tmp_path / "factory.token").read_text().strip())
+        agent = f"/v1/agents/{make_lab(client, factory)['pi_agent_id']}"
+
+        def wait_for(text):
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                events = client.get(agent + "/events", headers=factory).json()
+                if any(event.get("text") == text and event["type"] == "text" for event in events):
+                    return events
+                time.sleep(0.02)
+            pytest.fail(f"No {text!r} event")
+
+        client.post(agent + "/messages", headers=factory, json={"body": "slow"})
+        wait_for("started")
+        assert client.get(agent, headers=factory).json()["state"] == "running"
+        client.post(agent + "/messages", headers=factory, json={"body": "next"})
+        assert client.post(agent + "/cancel", headers=factory).status_code == 200
+        events = wait_for("quick")
+        assert {"type": "canceled", "by": "human"}.items() <= next(e for e in events if e["type"] == "canceled").items()
+        assert not any(event["type"] == "error" for event in events)

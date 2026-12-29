@@ -10,7 +10,7 @@ def test_provider_store_encrypts_secrets_and_only_lists_public_fields(tmp_path):
     store = Store(tmp_path)
     assert {row["name"] for row in store.rows(
         "SELECT name FROM sqlite_master WHERE type = 'table'"
-    )} == {"provider", "lab", "grant", "agent", "message", "turn", "usage", "request"}
+    )} == {"provider", "lab", "grant", "agent", "message", "turn", "usage", "request", "preview"}
     assert store.providers() == []
     with store.transaction():
         store.put_provider("example", "model", {"LAB_SECRET": "fake-value"}, "docs/example.md")

@@ -1,4 +1,5 @@
 import asyncio
+import hmac
 import json
 import shutil
 import time
@@ -6,13 +7,14 @@ import tomllib
 from pathlib import Path
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, WebSocket
 from fastapi.responses import FileResponse, StreamingResponse
 
 from labfactory import routes
 from labfactory.api.auth import MODULE_COOKIE
+from labfactory.api import previews
 from labfactory.api.models import (
-    AgentCreate, ComputeUsageCreate, GrantCreate, LabCreate, LabPatch, MessageCreate, ModuleCreate,
+    AgentCreate, ComputeUsageCreate, GrantCreate, LabCreate, LabPatch, MessageCreate, ModuleCreate, PreviewCreate,
     ProviderWrite, RequestCreate, RequestDecision, timestamp,
 )
 from labfactory.docs import PI_ROLE, resolve_doc
@@ -221,10 +223,21 @@ async def get_agent(agent_id: str, db=Depends(store), scope=Depends(authenticate
 @api.post(routes.AGENT_CLOSE)
 async def close_agent(agent_id: str, request: Request, db=Depends(store), scope=Depends(authenticate)):
     agent = _agent(db, scope, agent_id)
+    if agent_id == db.get("lab", agent["lab_id"])["pi_agent_id"]:
+        raise HTTPException(409, "A Lab's PI cannot be closed; stop the Lab instead")
     with db.transaction():
         db.update("agent", agent_id, state="closed")
     await request.app.state.scheduler.close_shell(agent_id)
     return {**agent, "state": "closed"}
+
+
+@api.post(routes.AGENT_CANCEL)
+async def cancel_turn(agent_id: str, request: Request, db=Depends(store), scope=Depends(authenticate)):
+    """Stop the current turn. The agent stays open and its queued messages run next."""
+    _agent(db, scope, agent_id)
+    if not await request.app.state.scheduler.cancel(agent_id, scope.agent_id or "human"):
+        raise HTTPException(409, "Agent is not running a turn")
+    return db.get("agent", agent_id)
 
 
 @api.get(routes.MESSAGES)
@@ -248,36 +261,79 @@ async def send_message(agent_id: str, payload: MessageCreate, db=Depends(store),
 
 
 def _read_events(file):
+    """Yield (offset after the event, event) for each complete line."""
     while True:
         offset = file.tell()
         line = file.readline()
-        if not line.endswith("\n"):
+        if not line.endswith(b"\n"):
             file.seek(offset)
             return
-        yield json.loads(line)
+        yield file.tell(), json.loads(line)
+
+
+def _fold_deltas(events):
+    """Merge text fragments, and drop those already replaced by their complete text."""
+    folded, partial = [], {}
+    for event in events:
+        turn = event.get("turn_id")
+        if event["type"] == "delta":
+            if turn in partial:
+                partial[turn]["text"] += event["text"]
+                continue
+            partial[turn] = event
+        elif event["type"] == "text" and turn in partial:
+            stale = partial.pop(turn)
+            folded = [item for item in folded if item is not stale]
+        folded.append(event)
+    return folded
 
 
 @api.get(routes.EVENTS)
-async def events(agent_id: str, request: Request, stream: bool = False, db=Depends(store),
-                 scope=Depends(authenticate)):
+async def events(agent_id: str, request: Request, stream: bool = False, after: int = Query(0, ge=0),
+                 db=Depends(store), scope=Depends(authenticate)):
+    """Read the transcript, or follow it as server-sent events.
+
+    Each streamed event's `id` is a transcript offset; reconnect with it in
+    `Last-Event-ID` or `after`. An `agent` event carries the agent's state.
+    """
     agent = _agent(db, scope, agent_id)
     lab = _lab(db, scope, agent["lab_id"])
     transcript = Workspace(lab["workspace_path"]).agent_dir(agent_id) / "transcript.jsonl"
     if not stream:
-        with transcript.open(encoding="utf-8") as file:
-            return list(_read_events(file))
+        with transcript.open("rb") as file:
+            return _fold_deltas(event for _, event in _read_events(file))
+    if (last := request.headers.get("last-event-id", "")).isdecimal():
+        after = int(last)
+    if after:
+        with transcript.open("rb") as file:
+            file.seek(after - 1)
+            if file.read(1) != b"\n":
+                raise HTTPException(400, "Unknown event offset")
 
     async def follow():
-        with transcript.open(encoding="utf-8") as file:
+        state, quiet = None, 0
+        with transcript.open("rb") as file:
+            file.seek(after)
             yield ": connected\n\n"
             while not await request.is_disconnected():
-                for event in _read_events(file):
-                    yield f"data: {json.dumps(event)}\n\n"
-                if db.get("agent", agent_id)["state"] == "closed":
+                # Read the state first, so that a closed agent's last events are still sent.
+                current = db.get("agent", agent_id)["state"]
+                settled = not db.rows("SELECT 1 FROM turn WHERE agent_id = ? AND status = 'running'", (agent_id,))
+                frames = [f"id: {offset}\ndata: {json.dumps(event)}\n\n" for offset, event in _read_events(file)]
+                if current != state:
+                    state = current
+                    frames.append(f"event: agent\ndata: {json.dumps({'state': state})}\n\n")
+                if frames:
+                    quiet = 0
+                    yield "".join(frames)
+                elif (quiet := quiet + 1) % 75 == 0:
+                    yield ": keep-alive\n\n"
+                if state == "closed" and settled:
                     return
                 await asyncio.sleep(0.2)
 
-    return StreamingResponse(follow(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+    return StreamingResponse(follow(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @api.get(routes.USAGE)
@@ -358,6 +414,78 @@ async def remove_module(lab_id: str, name: str, db=Depends(store), scope=Depends
     except ValueError as error:
         raise HTTPException(422, str(error)) from None
     return {"name": name, "removed": True}
+
+
+def _preview_url(tokens, lab_id, name):
+    key = tokens.preview_key(lab_id, name)
+    return routes.API_PREFIX + routes.PREVIEW.format(lab_id=lab_id, name=name) + f"/~{key}/"
+
+
+def _preview_data(request, row, live):
+    return {**row, "keep_prefix": bool(row["keep_prefix"]), "live": live,
+            "url": _preview_url(request.app.state.tokens, row["lab_id"], row["name"])}
+
+
+@api.get(routes.PREVIEWS)
+async def list_previews(lab_id: str, request: Request, db=Depends(store), scope=Depends(authenticate)):
+    _lab(db, scope, lab_id)
+    rows = db.previews(lab_id)
+    live = await asyncio.gather(*(previews.is_live(row["port"]) for row in rows))
+    return [_preview_data(request, row, up) for row, up in zip(rows, live)]
+
+
+@api.post(routes.PREVIEWS, status_code=201)
+async def add_preview(lab_id: str, payload: PreviewCreate, request: Request, db=Depends(store),
+                      scope=Depends(authenticate)):
+    """Register a port, or point an existing name at a new one."""
+    _lab(db, scope, lab_id)
+    if payload.port in {request.app.state.api_port, (request.scope.get("server") or (None, None))[1]}:
+        raise HTTPException(422, "That is the Factory's own port")
+    with db.transaction():
+        db.put_preview(lab_id, payload.name, payload.port, keep_prefix=payload.keep_prefix,
+                       agent_id=scope.agent_id, at=time.time())
+    row = db.preview(lab_id, payload.name)
+    return _preview_data(request, row, await previews.is_live(row["port"]))
+
+
+@api.delete(routes.PREVIEW)
+async def remove_preview(lab_id: str, name: str, db=Depends(store), scope=Depends(authenticate)):
+    _lab(db, scope, lab_id)
+    with db.transaction():
+        if not db.remove_preview(lab_id, name):
+            raise HTTPException(404, "Preview not found")
+    return {"name": name, "removed": True}
+
+
+def _preview_target(connection, lab_id, name, path):
+    """Resolve (row, prefix, path) for a URL that carries the preview's key, else None."""
+    key, _, rest = path.partition("/")
+    expected = "~" + connection.app.state.tokens.preview_key(lab_id, name)
+    if not hmac.compare_digest(key.encode(), expected.encode()):
+        return None
+    row = connection.app.state.store.preview(lab_id, name)
+    return row and (row, _preview_url(connection.app.state.tokens, lab_id, name), rest)
+
+
+@api.api_route(routes.PREVIEW_PROXY, methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+               include_in_schema=False)
+async def preview_proxy(lab_id: str, name: str, path: str, request: Request, db=Depends(store)):
+    target = _preview_target(request, lab_id, name, path)
+    if target is None:
+        _lab(db, await authenticate(request), lab_id)
+        if (row := db.preview(lab_id, name)) is None:
+            raise HTTPException(404, "Preview not found")
+        target = row, routes.API_PREFIX + routes.PREVIEW.format(lab_id=lab_id, name=name) + "/", path
+    return await previews.forward(request, *target)
+
+
+@api.websocket(routes.PREVIEW_PROXY)
+async def preview_socket(lab_id: str, name: str, path: str, socket: WebSocket):
+    target = _preview_target(socket, lab_id, name, path)
+    if target is None:
+        await socket.close(1008)
+        return
+    await previews.forward_socket(socket, *target)
 
 
 @api.get(routes.FILES)

@@ -135,7 +135,8 @@ def serve(host, port, data_dir, as_json):
         address = f"[{address}]"
     api_url = os.environ.get("LF_API_URL") or f"http://{address}:{port}"
     _print({"url": api_url, "data_dir": str(data_dir)}, as_json)
-    uvicorn.run(create_app(data_dir, api_url=api_url), host=host, port=port)
+    uvicorn.run(create_app(data_dir, api_url=api_url), host=host, port=port,
+                timeout_graceful_shutdown=2)  # open event streams never finish on their own
 
 
 @main.group()
@@ -303,6 +304,17 @@ def close(agent_id, as_json):
 
 
 @main.command()
+@click.argument("agent_id")
+@_json_option
+def cancel(agent_id, as_json):
+    """Stop an agent's current turn and keep the agent.
+
+    Its queued messages run next, so send a message before or after to redirect it.
+    """
+    _call(as_json, "POST", routes.AGENT_CANCEL.format(agent_id=_id(agent_id, "")))
+
+
+@main.command()
 @click.argument("target_and_message", nargs=-1, required=True, metavar="[AGENT] MESSAGE")
 @_json_option
 def send(target_and_message, as_json):
@@ -335,12 +347,50 @@ def inbox(agent_id, as_json):
     _call(as_json, "GET", routes.MESSAGES.format(agent_id=_agent(agent_id)))
 
 
+def _follow(agent_id, as_json):
+    partial = False
+    path = routes.API_PREFIX + routes.EVENTS.format(agent_id=agent_id)
+    headers = {"Authorization": f"Bearer {_token()}"}
+    try:
+        with httpx.stream("GET", _api_url() + path, params={"stream": True}, headers=headers,
+                          timeout=httpx.Timeout(10, read=60)) as response:
+            if response.is_error:
+                raise click.ClickException(f"HTTP {response.status_code}: {response.reason_phrase}")
+            kind = None
+            for line in response.iter_lines():
+                field, _, value = line.partition(": ")
+                if field == "event":
+                    kind = value
+                elif field == "data" and kind is None:
+                    event = json.loads(value)
+                    if as_json:
+                        click.echo(value)
+                    elif event["type"] == "delta":
+                        partial = True
+                        click.echo(event["text"], nl=False)
+                    else:
+                        if partial:
+                            click.echo("\n")
+                        if not (partial and event["type"] == "text"):
+                            _human({key: item for key, item in event.items() if key != "turn_id"})
+                            click.echo()
+                        partial = False
+                elif not line:
+                    kind = None
+    except httpx.RequestError as error:
+        raise click.ClickException(f"Lost the Factory at {_api_url()}: {error}") from None
+
+
 @main.command()
 @click.argument("agent_id", required=False)
+@click.option("-f", "--follow", is_flag=True, help="Stream events as they happen.")
 @_json_option
-def logs(agent_id, as_json):
+def logs(agent_id, follow, as_json):
     """Read an agent transcript."""
-    _call(as_json, "GET", routes.EVENTS.format(agent_id=_agent(agent_id)))
+    if follow:
+        _follow(_agent(agent_id), as_json or click.get_current_context().find_root().params["root_json"])
+    else:
+        _call(as_json, "GET", routes.EVENTS.format(agent_id=_agent(agent_id)))
 
 
 @main.command()
@@ -399,6 +449,40 @@ def module_add(name, title, kind, source, description, lab_id, as_json):
 @_json_option
 def module_rm(name, lab_id, as_json):
     _call(as_json, "DELETE", routes.MODULE.format(lab_id=_lab(lab_id), name=_id(name, "")))
+
+
+@main.group()
+def preview():
+    """Show live web apps from this computer's ports in the Lab."""
+
+
+@preview.command("ls")
+@click.argument("lab_id", required=False)
+@_json_option
+def preview_ls(lab_id, as_json):
+    """List previews and whether each port is answering."""
+    _call(as_json, "GET", routes.PREVIEWS.format(lab_id=_lab(lab_id)))
+
+
+@preview.command("add")
+@click.argument("name")
+@click.option("--port", required=True, type=click.IntRange(1, 65535), help="Port the app listens on at 127.0.0.1.")
+@click.option("--keep-prefix", is_flag=True, help="Forward the full URL path, for apps started with a base path.")
+@_lab_option
+@_json_option
+def preview_add(name, port, keep_prefix, lab_id, as_json):
+    """Register a port, or point an existing name at a new one."""
+    _call(as_json, "POST", routes.PREVIEWS.format(lab_id=_lab(lab_id)),
+          json={"name": name, "port": port, "keep_prefix": keep_prefix})
+
+
+@preview.command("rm")
+@click.argument("name")
+@_lab_option
+@_json_option
+def preview_rm(name, lab_id, as_json):
+    """Unregister a preview. The app itself keeps running."""
+    _call(as_json, "DELETE", routes.PREVIEW.format(lab_id=_lab(lab_id), name=_id(name, "")))
 
 
 @main.group()

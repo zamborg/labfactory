@@ -5,16 +5,17 @@ from contextlib import asynccontextmanager, suppress
 from html import escape
 from importlib.resources import files
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from labfactory import routes
 from labfactory.adapters.harness import ClaudeCodeHarness, CodexHarness
 from labfactory.adapters.runner import TmuxRunner
 from labfactory.api.auth import Tokens
+from labfactory.api.previews import FactoryCORS
 from labfactory.api.resources import api, module_pages
 from labfactory.kernel.scheduler import Scheduler
 from labfactory.kernel.store import Store
@@ -26,7 +27,10 @@ def create_app(data_dir, *, api_url="http://127.0.0.1:8765", runner=None, harnes
     if harnesses is None:
         harnesses = {
             "claude": ClaudeCodeHarness(model=os.getenv("LF_CLAUDE_MODEL")),
-            "codex": CodexHarness(full_auto=False, network_access=True, model=os.getenv("LF_CODEX_MODEL")),
+            "codex": CodexHarness(
+                sandbox=os.getenv("LF_CODEX_SANDBOX", "workspace-write"), network_access=True,
+                model=os.getenv("LF_CODEX_MODEL"),
+            ),
         }
 
     @asynccontextmanager
@@ -50,6 +54,7 @@ def create_app(data_dir, *, api_url="http://127.0.0.1:8765", runner=None, harnes
             app.state.tracker = Tracker(store)
             app.state.scheduler = scheduler
             app.state.harnesses = harnesses
+            app.state.api_port = urlsplit(api_url).port
             worker = asyncio.create_task(scheduler.serve()) if schedule else None
             try:
                 yield
@@ -64,7 +69,7 @@ def create_app(data_dir, *, api_url="http://127.0.0.1:8765", runner=None, harnes
             store.close()
 
     app = FastAPI(title="Lab Factory", lifespan=lifespan)
-    app.add_middleware(CORSMiddleware, allow_origins=["null"], allow_methods=["GET"],
+    app.add_middleware(FactoryCORS, allow_origins=["null"], allow_methods=["GET"],
                        allow_headers=["Authorization"])
     app.include_router(api, prefix=routes.API_PREFIX)
     app.include_router(module_pages)

@@ -71,7 +71,7 @@ tbody tr:last-child td{border-bottom:none}
 td.controls{width:1%;white-space:nowrap}
 .controls svg{width:14px}
 .badge{display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:650;background:var(--wash);color:var(--muted);white-space:nowrap}
-.badge.active,.badge.running{background:var(--green-bg);color:var(--green)}
+.badge.active,.badge.running,.badge.live{background:var(--green-bg);color:var(--green)}
 .badge.paused,.badge.open{background:var(--orange-bg);color:var(--orange)}
 .badge.bot,.badge.session,.badge.compute,.badge.model,.badge.tracking{background:var(--tint);color:var(--blue)}
 .meter{min-width:106px}
@@ -176,6 +176,18 @@ body.resizing iframe{pointer-events:none}
 .transcript .empty-area{margin:auto}
 .event{max-width:100%;overflow-wrap:anywhere;flex:none}
 .event.message{align-self:flex-end;background:var(--tint);border-radius:13px 13px 3px 13px;max-width:92%;padding:9px 12px}
+.event.working,.event.stopped{color:var(--muted);font-size:12px;display:flex;align-items:center;gap:7px}
+.event.stopped::before,.event.stopped::after{content:"";flex:1;height:1px;background:var(--line)}
+.event.stopped{align-self:stretch}
+.pulse{width:7px;height:7px;border-radius:50%;background:var(--blue);animation:pulse 1.3s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.25}}
+.event.live .markdown>:last-child:not(ul,ol)::after,.event.live .markdown>:is(ul,ol):last-child>li:last-child::after{content:"";display:inline-block;width:7px;height:1em;margin-left:3px;vertical-align:-2px;border-radius:2px;background:var(--blue);animation:pulse 1.1s ease-in-out infinite}
+.activity .io-label{display:block;margin-top:6px;color:var(--muted);font-size:11px}
+.activity .failed{color:var(--red)}
+.live-dot{width:7px;height:7px;border-radius:50%;background:var(--muted);opacity:.55}
+.live-dot.on{background:var(--green);opacity:1}
+.app-host{display:flex;flex-direction:column;flex:1;min-height:0}
+@media(prefers-reduced-motion:reduce){.pulse,.event.live .markdown ::after{animation:none}}
 .event.queued{border:1px dashed var(--line);opacity:.82}
 .event.text{align-self:stretch}
 .event-label{display:block;margin-bottom:4px;font-size:11px;font-weight:700}
@@ -269,13 +281,16 @@ summary{cursor:pointer}
   const state = {
     labId: null, agentId: null, computerTab: null, appName: "home", preview: null,
     selectedFile: null, fileView: null, fileRaw: false, fileFilter: "",
-    snapshot: null, events: [], queued: [],
+    snapshot: null, events: [], queued: [], stopping: null,
     page: "labs", command: "", openForms: new Set(), moduleToken: "", busy: false, version: 0,
     dev: localStorage.getItem("lf-dev") === "true", paneClosed: false, paneExpanded: false,
     paneWidth: localStorage.getItem("lf-pane-w") || ""
   };
   const painted = new WeakMap();
+  const rendered = new WeakMap();
   let pollFlight = false;
+  const stream = {agent: null, abort: null, live: false, state: null, offset: 0, resuming: false};
+  const frame = {key: "", token: "", at: 0};
 
   function escape(value) {
     return String(value ?? "").replace(/[&<>"']/g, mark =>
@@ -318,6 +333,7 @@ summary{cursor:pointer}
     link:'<path d="M10 14a4 4 0 0 0 5.66 0l2.83-2.83a4 4 0 1 0-5.66-5.66L11.5 6.84"/><path d="M14 10a4 4 0 0 0-5.66 0L5.51 12.83a4 4 0 1 0 5.66 5.66l1.33-1.33"/>',
     moon:'<path d="M20 15A8.5 8.5 0 0 1 9 4a8.5 8.5 0 1 0 11 11Z"/>',
     sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19m0-14-1.4 1.4M6.4 17.6 5 19"/>',
+    stop:'<rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor"/>',
     arrow:'<path d="M5 12h14m-6-6 6 6-6 6"/>'
   };
   const icon = name => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -332,8 +348,10 @@ summary{cursor:pointer}
     const data = await response.json();
     if (!response.ok) {
       const detail = data.detail;
-      throw new Error(Array.isArray(detail) ? detail.map(issue => issue.loc.join(".") + ": " + issue.msg).join("; ")
+      const error = new Error(Array.isArray(detail) ? detail.map(issue => issue.loc.join(".") + ": " + issue.msg).join("; ")
         : detail || "Request failed (" + response.status + ")");
+      error.status = response.status;
+      throw error;
     }
     return withHeaders ? {data, headers:response.headers} : data;
   }
@@ -543,8 +561,9 @@ summary{cursor:pointer}
           <div class="transcript" aria-label="Transcript" id="transcript" tabindex="0"></div>
           <div id="chat-form"><form class="composer" data-form="send">
             <textarea name="message" aria-label="Message" rows="1" required placeholder="Message your agent…"></textarea>
-            <div class="composer-footer spread"><small>Enter to send · Shift+Enter for a new line</small>
-              <button class="primary small" type="submit">Send ${icon("arrow")}</button></div>
+            <div class="composer-footer spread"><small id="composer-hint"></small>
+              <div class="toolbar"><button class="small danger" type="button" id="stop" data-action="cancel" hidden>${icon("stop")} <span>Stop</span></button>
+              <button class="primary small" type="submit">Send ${icon("arrow")}</button></div></div>
             ${commandBar("")}</form></div>
         </section>
         <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-label="Resize Computer pane" tabindex="0"></div>
@@ -606,6 +625,15 @@ summary{cursor:pointer}
       <button class="small flat" type="button" data-action="pane" aria-controls="workspace" aria-expanded="${!state.paneClosed}">
         ${icon("computer")} ${state.paneClosed ? "Computer" : "Hide Computer"}</button></div>`);
     document.querySelector("#chat-form").hidden = !agent || agent.state === "closed";
+    const running = agent?.state === "running";
+    const stopping = running && state.stopping === agent.id;
+    const stop = document.querySelector("#stop");
+    stop.hidden = !running;
+    stop.disabled = stopping;
+    stop.title = agent ? lf("cancel", agent.id) : "";
+    stop.querySelector("span").textContent = stopping ? "Stopping…" : "Stop";
+    document.querySelector("#composer-hint").textContent = !running ? "Enter to send · Shift+Enter for a new line"
+      : state.queued.length ? "Runs after this turn · Stop to run it now" : "Enter to queue for after this turn";
   }
 
   function safeUrl(value) {
@@ -791,12 +819,12 @@ summary{cursor:pointer}
     const commits = state.snapshot.activity || [];
     const links = externalLinksList();
     if (!state.computerTab) {
-      const hasRealApp = !homeIsStub(state.snapshot.files) || apps.some(a => a.name !== "home");
+      const hasRealApp = !homeIsStub(state.snapshot.files) || apps.some(a => a.name !== "home") || state.snapshot.previews.length > 0;
       state.computerTab = hasRealApp ? "apps" : "files";
     }
     const tabDefs = [
       ["files", "Files", files.length],
-      ["apps", "Apps", apps.length + (state.preview ? 1 : 0)],
+      ["apps", "Apps", apps.length + state.snapshot.previews.length + (state.preview ? 1 : 0)],
       ["activity", "Activity", commits.length],
       ["links", "Links", links.length],
     ];
@@ -908,62 +936,80 @@ summary{cursor:pointer}
 
   function paintApps(reload = false) {
     const body = document.querySelector("#computer-body");
+    setContent(body, '<div class="app-bar" id="app-bar"></div><div class="app-host" id="app-host"></div>');
+    const bar = body.querySelector("#app-bar");
+    const host = body.querySelector("#app-host");
     const apps = runnableApps(state.snapshot.modules);
+    const previews = state.snapshot.previews;
     const moduleTitle = mod => mod.name === "home" ? "Home" : mod.title || mod.name;
-    if (!["+", "!preview"].includes(state.appName) && !apps.some(a => a.name === state.appName)) {
-      state.appName = apps[0]?.name || "+";
-    }
-    const pills = apps.map(mod =>
-      `<button type="button" class="small" data-action="open-app" data-value="${e(mod.name)}"
-        aria-pressed="${state.appName === mod.name}">${e(moduleTitle(mod))}</button>`
-    );
-    if (state.preview) {
-      pills.push(`<button type="button" class="small" data-action="open-app" data-value="!preview"
-        aria-pressed="${state.appName === "!preview"}">${e(state.preview.title)}</button>`);
-    }
-    pills.push(`<button type="button" class="small flat" data-action="open-app" data-value="+"
-      aria-pressed="${state.appName === "+"}">+ Add app</button>`);
+    const known = new Set(["+", ...(state.preview ? ["!preview"] : []),
+      ...apps.map(mod => mod.name), ...previews.map(item => "preview:" + item.name)]);
+    if (!known.has(state.appName)) state.appName = apps[0]?.name || "+";
+    const pill = (value, content, cls = "") => `<button type="button" class="small ${cls}" data-action="open-app"
+      data-value="${e(value)}" aria-pressed="${state.appName === value}">${content}</button>`;
+    const pills = [
+      ...apps.map(mod => pill(mod.name, e(moduleTitle(mod)))),
+      ...previews.map(item => pill("preview:" + item.name,
+        `<span class="live-dot ${item.live ? "on" : ""}" title="${item.live ? "Live" : "Offline"}"></span>${e(item.name)}`)),
+      ...(state.preview ? [pill("!preview", e(state.preview.title))] : []),
+      pill("+", "+ Add app", "flat")
+    ].join("");
+    const paint = (actions, content) => {
+      setContent(bar, `<div class="app-pills">${pills}</div>${actions ? `<div class="toolbar">${actions}</div>` : ""}`);
+      if (reload) painted.delete(host);
+      setContent(host, content);
+    };
+    const appFrame = (title, url, sandbox) => `<iframe class="frame" title="${e(title)}" referrerpolicy="no-referrer"
+      sandbox="${sandbox}" src="${e(url)}"></iframe>`;
     if (state.appName === "+") {
-      setContent(body, `<div class="app-bar"><div class="app-pills">${pills.join("")}</div></div>` +
-        form("module",
-          label("Name", input("name", 'required pattern="[A-Za-z0-9_\\-]+" placeholder="dashboard"')) +
-          label("Kind", select("kind", option("static", "Static HTML app") + option("url", "Local preview or link URL"))) +
-          label("Source", input("source", 'placeholder="index.html or http://127.0.0.1:8000"')),
-          "Save"));
-      updateForm(body.querySelector("form"));
+      reload = false;
+      paint("", form("module",
+        label("Name", input("name", 'required pattern="[A-Za-z0-9_\\-]+" placeholder="dashboard"')) +
+        label("Kind", select("kind", option("static", "Static HTML app") + option("preview", "Live app on a port") + option("url", "Link URL"))) +
+        label("Source", input("source", 'placeholder="index.html, 8501, or https://…"')),
+        "Save"));
+      updateForm(host.querySelector("form"));
       return;
     }
-    const isPreview = state.appName === "!preview" && state.preview;
-    const mod = !isPreview ? apps.find(a => a.name === state.appName) : null;
-    if (!isPreview && !mod) {
-      setContent(body, `<div class="app-bar"><div class="app-pills">${pills.join("")}</div></div>
-        <div class="empty empty-area"><span class="empty-icon">${icon("module")}</span><h3>No apps yet</h3>
-        <p>Ask the PI to build a dashboard or start a local preview server.</p></div>`);
+    if (state.appName === "!preview") {
+      const {title, url} = state.preview;
+      paint(externalLink(url, "Open ↗", "button small flat") + action("dismiss-preview", "Close", "", "flat"),
+        appFrame(title, url, "allow-scripts allow-forms allow-popups allow-same-origin"));
       return;
     }
-    const isStatic = !isPreview && mod.kind === "static";
+    const live = previews.find(item => "preview:" + item.name === state.appName);
+    if (live) {
+      paint(`<span class="badge ${live.live ? "live" : ""}">${live.live ? "Live" : "Offline"}</span>
+        <small class="muted">:${live.port}</small>
+        ${live.live ? action("reload-app", "Reload", "", "flat") + externalLink(live.url, "Open ↗", "button small flat") : ""}
+        ${action("rm-preview", "Remove", live.name, "danger flat")}`,
+        live.live ? appFrame(live.name, live.url, "allow-scripts allow-forms allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox")
+          : `<div class="empty empty-area"><span class="empty-icon">${icon("plug")}</span><h3>${e(live.name)} is offline</h3>
+            <p>Nothing is answering on 127.0.0.1:${live.port}. It appears here as soon as the app starts.</p></div>`);
+      return;
+    }
+    const mod = apps.find(item => item.name === state.appName);
+    const isStatic = mod.kind === "static";
     if (isStatic && mod.name === "home" && homeIsStub(state.snapshot.files)) {
-      setContent(body, `<div class="app-bar"><div class="app-pills">${pills.join("")}</div></div>
-        <div class="empty empty-area"><span class="empty-icon">${icon("computer")}</span>
+      paint("", `<div class="empty empty-area"><span class="empty-icon">${icon("computer")}</span>
         <h3>Home app is empty</h3>
         <p>Your PI hasn’t built a Lab homepage yet. Ask it to create a dashboard, or browse its workspace files.</p>
         ${action("computer-tab", "Browse Files", "files", "primary")}</div>`);
       return;
     }
-    const title = isPreview ? state.preview.title : moduleTitle(mod);
-    const fragment = new URLSearchParams({lf_read: state.moduleToken, lab: state.labId});
-    const rev = isStatic && mod.revision ? "?v=" + mod.revision : "";
-    const url = isPreview ? state.preview.url : isStatic
-      ? labPath(state.labId) + "/m/" + id(mod.name) + "/" + rev + "#" + fragment : safeUrl(mod.url);
-    const appActions = `${url ? externalLink(url, "Open ↗", "button small flat") : ""}
-      ${isPreview ? action("dismiss-preview", "Close", "", "flat")
-        : mod.name !== "home" ? action("rm", "Remove", mod.name, "danger flat") : ""}`;
-    const markup = `<div class="app-bar"><div class="app-pills">${pills.join("")}</div><div class="toolbar">${appActions}</div></div>` +
-      (url ? `<iframe class="frame" title="${e(title)}" referrerpolicy="no-referrer"
-        sandbox="${isStatic ? "allow-scripts allow-popups allow-popups-to-escape-sandbox" : "allow-scripts allow-forms allow-popups allow-same-origin"}"
-        src="${e(url)}"></iframe>` : '<p class="empty">This app has no valid URL.</p>');
-    if (reload) painted.delete(body);
-    setContent(body, markup);
+    // A new token changes the frame's URL, so keep one until the app changes or it nears expiry.
+    const key = [state.labId, mod.name, mod.revision].join("/");
+    if (reload || frame.key !== key || Date.now() - frame.at > 50 * 60e3) {
+      Object.assign(frame, {key, token: state.moduleToken, at: Date.now()});
+    }
+    const url = isStatic
+      ? labPath(state.labId) + "/m/" + id(mod.name) + "/" + (mod.revision ? "?v=" + mod.revision : "")
+        + "#" + new URLSearchParams({lf_read: frame.token, lab: state.labId})
+      : safeUrl(mod.url);
+    paint(`${url ? externalLink(url, "Open ↗", "button small flat") : ""}
+      ${mod.name !== "home" ? action("rm", "Remove", mod.name, "danger flat") : ""}`,
+      url ? appFrame(moduleTitle(mod), url, isStatic ? "allow-scripts allow-popups allow-popups-to-escape-sandbox"
+        : "allow-scripts allow-forms allow-popups allow-same-origin") : '<p class="empty">This app has no valid URL.</p>');
   }
 
   function paintActivity() {
@@ -1023,7 +1069,7 @@ summary{cursor:pointer}
       if (escaped) result += e(escaped.slice(1));
       else if (fence) result += `<code>${e(code)}</code>`;
       else if (title) {
-        const url = links && safeUrl(href);
+        const url = links && (safeUrl(href) || (/^\/v1\/labs\/[\w-]+\/previews\//.test(href) ? href : ""));
         result += url ? externalLink(url, inlineMarkdown(title, depth + 1, false)) : e(raw);
       } else if (bare) {
         const shown = bare.startsWith("<") ? bare.slice(1, -1) : bare.replace(/[.,;!?]+$/, "");
@@ -1137,11 +1183,14 @@ summary{cursor:pointer}
     const refs = new Set([...text.matchAll(/\bmodule[: ]+([A-Za-z0-9_-]+)|\x60([A-Za-z0-9_-]+)\x60/gi)]
       .map(match => (match[1] || match[2]).toLowerCase()));
     const apps = runnableApps(state.snapshot?.modules || []).filter(mod => refs.has(mod.name.toLowerCase()));
+    const previews = (state.snapshot?.previews || [])
+      .filter(item => refs.has(item.name.toLowerCase()) || text.includes(item.url));
     const urls = [...new Set([...text.replace(/\x60[^\x60]*\x60/g, "").matchAll(/https?:\/\/[^\s<>"'\x60]+/gi)]
       .map(match => safeUrl(match[0].replace(/[.,;!?]+$/, "").replace(/\)+$/, ""))).filter(Boolean))];
     const shown = urls.slice(0, 6);
     const chips = mentionedFiles.slice(0, 5).map(file => action("open-file", file, file))
       .concat(apps.map(mod => action("open-app", mod.name === "home" ? "Home" : mod.title || mod.name, mod.name)))
+      .concat(previews.map(item => action("open-app", item.name, "preview:" + item.name)))
       .concat(shown.map(url => isLocalUrl(url)
         ? action("preview", artifactTitle(url), url)
         : externalLink(url, e(artifactTitle(url)) + " ↗", "button small")));
@@ -1149,47 +1198,208 @@ summary{cursor:pointer}
     return chips.length ? `<div class="artifacts" aria-label="Referenced files and links">${chips.join("")}</div>` : "";
   }
 
+  const senderName = from => from === "human" ? "You" : from === "system" ? "System"
+    : state.snapshot.agents.find(agent => agent.id === from)?.name || "Agent";
+
+  function toolMarkup(event) {
+    const result = event.result;
+    const names = {command_execution:"Shell", file_change:"Edit files", web_search:"Web search", mcp_tool_call:"MCP tool"};
+    const source = typeof event.input?.command === "string"
+      ? event.input.command.replace(/^(?:\/\S+\/)?(?:ba|z)?sh -l?c (['"]?)([^]*)\1$/, "$2") : event.input;
+    const summary = (typeof source === "string" ? source : JSON.stringify(source) || "").replace(/\s+/g, " ").trim();
+    const pending = !result && event.turn_id === state.events.at(-1)?.turn_id && agentSelected()?.state === "running";
+    return `<details class="event activity"><summary>${pending ? '<span class="pulse" style="display:inline-block"></span> ' : ""}<strong>${e(names[event.name] || event.name || "Tool")}</strong>
+      ${summary ? " · " + e(summary.length > 85 ? summary.slice(0, 82) + "…" : summary) : ""}${result?.is_error ? ' <span class="failed">· failed</span>' : ""}</summary>
+      <pre>${e(pretty(event.input))}</pre>${result?.output ? `<small class="io-label">Output</small><pre>${e(result.output)}</pre>` : ""}</details>`;
+  }
+
+  function eventMarkup(event) {
+    switch (event.type) {
+      case "message":
+      case "text":
+        return `<article class="event ${event.type}"><small class="event-label">${e(event.type === "text" ? agentSelected()?.name || "Agent" : senderName(event.from))}</small>
+          <div class="markdown">${markdown(event.text)}</div>${event.type === "text" ? artifactChips(event.text) : ""}</article>`;
+      case "delta":
+        return `<article class="event text ${agentSelected()?.state === "running" ? "live" : ""}"><small class="event-label">${e(agentSelected()?.name || "Agent")}</small>
+          <div class="markdown">${markdown(event.text)}</div></article>`;
+      case "error":
+        return `<article class="event error"><strong>Turn error</strong><pre>${e(pretty(event.message))}</pre></article>`;
+      case "canceled":
+        return `<div class="event stopped">Stopped by ${e(event.by === "human" ? "you" : senderName(event.by))}</div>`;
+      case "tool":
+      case "tool_result":
+        return toolMarkup(event);
+      case "notice":
+        return state.dev ? `<div class="event working dev-only">${e(pretty(event.message))}</div>` : "";
+      case "usage":
+        return state.dev && Object.keys(event.usage || {}).length ? `<details class="event activity dev-only"><summary>Token usage</summary>
+          <pre>${e(pretty(event.usage))}</pre></details>` : "";
+    }
+    return "";
+  }
+
+  function workingMarkup(agent) {
+    if (agent?.state !== "running" || state.events.at(-1)?.type === "delta") return "";
+    const text = state.stopping === agent.id ? "Stopping…" : "Working…";
+    return `<div class="event working"><span class="pulse"></span>${text}</div>`;
+  }
+
+  // Unchanged entries keep their DOM nodes, so streaming never disturbs open details or selected text.
   function paintEvents(reset = false) {
     const target = document.querySelector("#transcript");
-    if (!target) return;
-    const {lab, agents} = state.snapshot;
+    if (!target || !state.snapshot) return;
+    const {lab} = state.snapshot;
     const agent = agentSelected();
-    const content = state.events.map((event, index) => {
-      const type = event.type;
-      if (type === "message" || type === "text") {
-        const sender = type === "text" ? agent?.name || "Agent" : event.from === "human" ? "You"
-          : event.from === "system" ? "System" : agents.find(item => item.id === event.from)?.name || "Agent";
-        return `<article class="event ${type}"><small class="event-label">${e(sender)}</small>
-          <div class="markdown">${markdown(event.text)}</div>${type === "text" ? artifactChips(event.text) : ""}</article>`;
-      }
-      if (type === "error") return `<article class="event error"><strong>Turn error</strong><pre>${e(pretty(event.message))}</pre></article>`;
-      if (type === "tool") {
-        const summary = (typeof event.input === "string" ? event.input : JSON.stringify(event.input) || "")
-          .replace(/\s+/g, " ").trim();
-        return `<details class="event activity" data-event="${index}"><summary><strong>${e(event.name || "Tool")}</strong>
-          ${summary ? " · " + e(summary.length > 85 ? summary.slice(0, 82) + "…" : summary) : ""}</summary>
-          <pre>${e(pretty(event.input))}</pre></details>`;
-      }
-      if (type === "usage" && state.dev && Object.keys(event.usage || {}).length)
-        return `<details class="event activity dev-only" data-event="${index}"><summary>Token usage</summary>
-          <pre>${e(pretty(event.usage))}</pre></details>`;
-      return "";
-    }).join("") + state.queued.map(item => {
-      const sender = item.from === "human" ? "You"
-        : item.from === "system" ? "System" : agents.find(a => a.id === item.from)?.name || "Agent";
-      return `<article class="event message queued"><small class="event-label">${e(sender)} · queued</small>
-        <div class="markdown">${markdown(item.body)}</div></article>`;
-    }).join("") || `<div class="empty empty-area"><span class="empty-icon">${icon("chat")}</span>
+    const entries = [
+      ...state.events.map(event => {
+        const stamp = [event.text?.length, Boolean(event.result), agent?.state, state.dev].join();
+        const cached = rendered.get(event);
+        if (cached?.stamp === stamp && cached.snapshot === state.snapshot) return cached.html;
+        const html = eventMarkup(event);
+        rendered.set(event, {stamp, snapshot: state.snapshot, html});
+        return html;
+      }),
+      workingMarkup(agent),
+      ...state.queued.map(item => `<article class="event message queued"><small class="event-label">${e(senderName(item.from))} · queued</small>
+        <div class="markdown">${markdown(item.body)}</div></article>`)
+    ].filter(Boolean);
+    if (!entries.length) entries.push(`<div class="empty empty-area"><span class="empty-icon">${icon("chat")}</span>
       <h3>${agent?.state === "closed" ? "No messages" : agent?.id === lab.pi_agent_id ? "Start with your PI" : "No messages yet"}</h3>
-      <p>${agent?.state === "closed" ? "This conversation is closed." : "Send a message to begin."}</p></div>`;
-    if (!reset && target.dataset.content === content) return;
-    const top = target.scrollTop;
-    const follow = reset || target.scrollHeight - top - target.clientHeight < 48;
-    const opened = new Set(reset ? [] : [...target.querySelectorAll("details[open]")].map(detail => detail.dataset.event));
-    target.innerHTML = content;
-    target.dataset.content = content;
-    for (const detail of target.querySelectorAll("details")) detail.open = opened.has(detail.dataset.event);
-    target.scrollTop = follow ? target.scrollHeight : top;
+      <p>${agent?.state === "closed" ? "This conversation is closed." : "Send a message to begin."}</p></div>`);
+    if (reset) target.replaceChildren();
+    const follow = reset || target.scrollHeight - target.scrollTop - target.clientHeight < 48;
+    entries.forEach((html, index) => {
+      const old = target.children[index];
+      if (old && painted.get(old) === html) return;
+      const template = document.createElement("template");
+      template.innerHTML = html.trim();
+      const node = template.content.firstElementChild;
+      painted.set(node, html);
+      if (!old) target.append(node);
+      else {
+        if (old.open && node.matches("details")) node.open = true;
+        old.replaceWith(node);
+      }
+    });
+    while (target.children.length > entries.length) target.lastElementChild.remove();
+    if (follow) target.scrollTop = target.scrollHeight;
+  }
+
+  // Fold one transcript event into the list the chat shows.
+  function ingest(events, event) {
+    const find = test => {
+      for (let i = events.length - 1; i >= 0 && events[i].turn_id === event.turn_id; i--) if (test(events[i])) return i;
+      return -1;
+    };
+    if (event.type === "delta") {
+      const index = find(item => item.type === "delta");
+      if (index >= 0) { events[index].text += event.text; return; }
+    } else if (event.type === "text") {
+      const index = find(item => item.type === "delta");
+      if (index >= 0) events.splice(index, 1);
+    } else if (event.type === "tool_result") {
+      const index = event.id ? find(item => item.type === "tool" && item.id === event.id) : -1;
+      if (index >= 0) { events[index].result = event; return; }
+      event = {...event, result: event};
+    }
+    events.push(event);
+  }
+
+  let paintQueued = false;
+  function queuePaint() {
+    if (paintQueued) return;
+    paintQueued = true;
+    setTimeout(() => {
+      paintQueued = false;
+      paintEvents();
+    }, 40);
+  }
+
+  function disconnect() {
+    stream.abort?.abort();
+    Object.assign(stream, {agent: null, abort: null, live: false, state: null, offset: 0, resuming: false});
+  }
+
+  function onAgentState(agentId, value) {
+    const agent = state.snapshot?.agents.find(item => item.id === agentId);
+    if (!agent || agent.state === value) return;
+    const finished = agent.state === "running";
+    agent.state = value;
+    paintLab();
+    queuePaint();
+    if (finished) void refresh();
+  }
+
+  // Follow the selected agent. Until the stream delivers, and whenever it drops, load() polls instead.
+  async function connect(agentId) {
+    if (stream.agent === agentId) return;
+    disconnect();
+    stream.agent = agentId;
+    const {signal} = stream.abort = new AbortController();
+    let delay = 500;
+    while (!signal.aborted) {
+      let closed = false;
+      const from = stream.offset;
+      stream.resuming = from > 0;  // keeps a poll from replacing the events being resumed
+      try {
+        const response = await fetch(`/v1${agentPath(agentId)}/events?stream=true&after=${from}`, {
+          headers: {Authorization: "Bearer " + factoryToken}, signal
+        });
+        if (response.status === 400) stream.offset = 0;
+        if (!response.ok) throw new Error("Stream refused");
+        const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+        let fresh = from ? null : [];  // replaces the shown events once the replay is complete
+        let buffer = "";
+        let idle = 0;
+        const watch = () => {
+          clearTimeout(idle);
+          idle = setTimeout(() => reader.cancel().catch(() => {}), 40000);  // two missed keep-alives
+        };
+        watch();
+        for (;;) {
+          const {value, done} = await reader.read();
+          clearTimeout(idle);
+          if (done || signal.aborted) break;
+          watch();
+          buffer += value;
+          const frames = buffer.split("\n\n");
+          buffer = frames.pop();
+          for (const text of frames) {
+            const fields = Object.fromEntries(text.split("\n").map(line => {
+              const at = line.indexOf(": ");
+              return [line.slice(0, at), line.slice(at + 2)];
+            }));
+            if (!fields.data) continue;
+            const data = JSON.parse(fields.data);
+            if (fields.event === "agent") {
+              closed = data.state === "closed";
+              stream.state = data.state;
+              onAgentState(agentId, data.state);
+              if (fresh) { state.events = fresh; fresh = null; }
+              stream.live = true;
+              stream.resuming = false;
+              delay = 500;
+              continue;
+            }
+            stream.offset = Number(fields.id);
+            ingest(fresh || state.events, data);
+            if (data.type === "message") {
+              const index = state.queued.findIndex(item => item.body === data.text && item.from === data.from);
+              if (index >= 0) state.queued.splice(index, 1);
+              paintLab();
+            }
+            if (data.type === "text" && state.computerTab === "links") paintComputer();
+          }
+          queuePaint();
+        }
+      } catch { /* retried below, while polling covers the gap */ }
+      if (signal.aborted) return;
+      stream.live = stream.resuming = false;
+      stream.state = null;
+      if (closed) return;
+      await new Promise(resolve => setTimeout(resolve, delay));
+      delay = Math.min(delay * 2, 10000);
+    }
   }
 
   const runningCount = agents => agents.filter(agent => agent.state === "running").length;
@@ -1211,32 +1421,39 @@ summary{cursor:pointer}
       return;
     }
     const path = labPath(current);
-    const [lab, agents, usage, modules, files, activity] = await Promise.all([
+    const [lab, agents, usage, modules, files, activity, previews] = await Promise.all([
       api(path), api(path + "/agents"), api(path + "/usage"),
       api(path + "/modules", {withHeaders:true}),
       api(path + "/files"),
-      api(path + "/activity")
+      api(path + "/activity"),
+      api(path + "/previews")
     ]);
     if (version !== state.version) return;
-    const computerChanged = JSON.stringify(state.snapshot?.modules) !== JSON.stringify(modules.data)
-      || JSON.stringify(state.snapshot?.files) !== JSON.stringify(files)
-      || JSON.stringify(state.snapshot?.activity) !== JSON.stringify(activity);
+    const computer = snapshot => snapshot && JSON.stringify([snapshot.modules, visibleFiles(snapshot.files), snapshot.activity, snapshot.previews]);
+    const before = computer(state.snapshot);
     state.moduleToken = modules.headers.get("X-LF-Module-Token") || "";
-    state.snapshot = {lab, agents, usage, modules:modules.data, files, activity};
+    state.snapshot = {lab, agents, usage, modules:modules.data, files, activity, previews};
+    const computerChanged = before !== computer(state.snapshot);
     if (!agents.some(agent => agent.id === state.agentId)) state.agentId = lab.pi_agent_id;
     const agent = state.agentId;
+    void connect(agent);
     const [events, queued] = await Promise.all([
-      api(agentPath(agent) + "/events"),
+      stream.live ? null : api(agentPath(agent) + "/events"),
       api(agentPath(agent) + "/messages")
     ]);
     if (version !== state.version || agent !== state.agentId) return;
-    const eventsChanged = JSON.stringify(state.events) !== JSON.stringify(events);
-    state.events = events;
+    if (events && !stream.live && !stream.resuming) {
+      stream.offset = 0;
+      state.events = [];
+      for (const event of events) ingest(state.events, event);
+    }
+    // The stream is newer than the agent list that was fetched beside it.
+    if (stream.state) agentSelected().state = stream.state;
     state.queued = queued;
     if (render) renderLab();
     else {
       paintLab();
-      if ((computerChanged || (eventsChanged && state.computerTab === "links")) && !(state.computerTab === "apps" && state.appName === "+")) {
+      if ((computerChanged || (events && state.computerTab === "links")) && !(state.computerTab === "apps" && state.appName === "+")) {
         paintComputer();
       }
       paintEvents();
@@ -1247,6 +1464,7 @@ summary{cursor:pointer}
     const next = location.hash.match(/^#lab\/([a-zA-Z0-9_-]+)$/)?.[1] || null;
     const version = ++state.version;
     state.labId = next;
+    disconnect();
     state.page = location.hash === "#connectors" ? "connectors" : "labs";
     state.agentId = null;
     state.snapshot = null;
@@ -1262,6 +1480,7 @@ summary{cursor:pointer}
     state.paneExpanded = false;
     state.events = [];
     state.queued = [];
+    state.stopping = null;
     state.openForms.clear();
     say("");
     view.innerHTML = '<p class="empty">Loading…</p>';
@@ -1334,6 +1553,10 @@ summary{cursor:pointer}
       }
       case "module": {
         const {name, kind, source} = fields;
+        if (kind === "preview") {
+          return [path + "/previews","POST",{name,port:Number(source)},
+            lf("preview","add",name || "NAME","--port",source || "PORT","--lab",lab)];
+        }
         return [path + "/modules","POST",{name,kind,[kind === "url" ? "url" : "entry"]:source || null},
           lf("module","add","--kind",kind,...(source ? ["--source",source] : []),"--lab",lab,"--",name || "MODULE")];
       }
@@ -1473,7 +1696,8 @@ summary{cursor:pointer}
       void mutate(path, method, body, command, async data => {
         if (element.dataset.form === "lab") { location.hash = "lab/" + data.id; ++state.version; }
         else if (element.dataset.form === "module") {
-          if (data.kind === "url" && !isLocalUrl(data.url)) {
+          if (data.port) state.appName = "preview:" + data.name;
+          else if (data.kind === "url" && !isLocalUrl(data.url)) {
             state.computerTab = "links";
           } else {
             state.computerTab = "apps";
@@ -1550,6 +1774,25 @@ summary{cursor:pointer}
       case "close":
         await mutate(agentPath(value) + "/close", "POST", undefined, lf("close",value));
         break;
+      case "cancel": {
+        const agent = state.agentId;
+        if (state.stopping) break;
+        state.stopping = agent;
+        paintLab();
+        paintEvents();
+        try {
+          const data = await api(agentPath(agent) + "/cancel", {method: "POST"});
+          record(lf("cancel", agent));
+          onAgentState(agent, data.state);
+        } catch (error) {
+          if (error.status !== 409) say(error.message, true);  // 409: the turn had just finished
+        } finally {
+          state.stopping = null;
+          if (state.labId && state.snapshot) { paintLab(); paintEvents(); }
+        }
+        await refresh();
+        break;
+      }
       case "agent": {
         if (value === state.agentId) break;
         state.agentId = value;
@@ -1562,13 +1805,8 @@ summary{cursor:pointer}
         compose.reset();
         resizeComposer(compose.elements.message);
         updateForm(compose);
-        try {
-          const [events, queued] = await Promise.all([
-            api(agentPath(value) + "/events"),
-            api(agentPath(value) + "/messages")
-          ]);
-          if (version === state.version) { state.events = events; state.queued = queued; paintEvents(true); }
-        } catch (error) { if (version === state.version) say(error.message, true); }
+        try { await load(false, version); }
+        catch (error) { if (version === state.version) say(error.message, true); }
         break;
       }
       case "sidebar": {
@@ -1633,10 +1871,25 @@ summary{cursor:pointer}
       case "preview": {
         const url = safeUrl(value);
         if (!url) break;
+        const known = state.snapshot.previews.find(item => String(item.port) === new URL(url).port);
+        if (known) {
+          state.computerTab = "apps";
+          state.appName = "preview:" + known.name;
+          openWorkspace();
+          break;
+        }
         state.preview = {url, title: artifactTitle(url)};
         state.computerTab = "apps";
         state.appName = "!preview";
         openWorkspace();
+        break;
+      }
+      case "reload-app":
+        paintApps(true);
+        break;
+      case "rm-preview": {
+        const lab = state.labId;
+        await mutate(labPath(lab) + "/previews/" + id(value), "DELETE", undefined, lf("preview","rm",value,"--lab",lab));
         break;
       }
       case "dismiss-preview":
@@ -1694,14 +1947,15 @@ summary{cursor:pointer}
   });
   window.addEventListener("hashchange", navigate);
   void navigate();
-  setInterval(async () => {
+  async function refresh() {
     if (state.busy || pollFlight || !state.snapshot) return;
     const version = state.version;
     pollFlight = true;
     try { await load(false, version); }
     catch (error) { if (version === state.version) say(error.message, true); }
     finally { pollFlight = false; }
-  }, 2200);
+  }
+  setInterval(refresh, 2200);
 })();
 </script>
 </body>

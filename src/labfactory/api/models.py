@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field, FiniteFloat, model_validator
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, model_validator
 
 
 Amount = Annotated[FiniteFloat, Field(ge=0)]
@@ -96,6 +96,15 @@ class ModuleCreate(BaseModel):
             if parsed.scheme not in {"http", "https"} or not parsed.hostname:
                 raise ValueError("Use an absolute HTTP(S) URL")
         return self
+
+
+class PreviewCreate(BaseModel):
+    # Previews are always on 127.0.0.1: reject a host or URL instead of ignoring it.
+    model_config = ConfigDict(extra="forbid")
+
+    name: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]+$", max_length=64)]
+    port: Annotated[int, Field(ge=1, le=65535, strict=True)]
+    keep_prefix: bool = False
 
 
 class RequestCreate(BaseModel):

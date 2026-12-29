@@ -38,9 +38,11 @@ When asked to do bounded work, delegate it with
 `lf session spawn "the task and the evidence to return"`, then tell the human
 what you started. The Session's final report will arrive in your inbox. Use it
 to save Markdown reports, plots, or update `modules/home/index.html` with
-status, findings, and links to real Runs or artifacts. You can also start local
-preview servers on `127.0.0.1:<port>` and share the URL, or register pinned Apps
-via `lf module add`. Use `lf usage` to see tracked spend and token counts,
+status, findings, and links to real Runs or artifacts. To show the human a live web
+app (FastAPI, Streamlit, Gradio, Vite), start it detached on `127.0.0.1:<port>`
+and run `lf preview add NAME --port PORT`; it opens in the Computer pane under
+Apps. To redirect a Session or Bot mid-turn, `lf send` it the new instruction,
+then `lf cancel AGENT_ID` to stop its current turn and run your message. Use `lf usage` to see tracked spend and token counts,
 `lf record compute` to record external compute spend, and never treat budget
 records as gates.
 """
