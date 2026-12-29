@@ -12,8 +12,9 @@ set `LF_LAB_ID` and let `lf` read the Factory token from the data directory.
   Add `--harness claude` or `--harness codex` to override your current harness.
 - `lf logs AGENT` shows the transcript; `lf usage` reports spend, token counts (input/output), and budgets; `lf budget show` shows grants.
 - `lf record compute PROVIDER AMOUNT_USD` records remote compute spend (e.g. from CoreWeave or Modal) in the Lab usage ledger.
+- `lf files ls` and `lf files cat PATH` browse and read files on the Lab workspace computer; `lf activity` shows recent workspace git commits.
 - `lf module ls`, `lf module add NAME --kind url --source URL`, and `lf module rm NAME`
-  manage directory-backed Modules. Edit `modules/home/index.html` directly.
+  manage pinned Apps/Modules. Edit `modules/home/index.html` directly.
 - `lf request budget compute 10 --reason "Why more compute helps"` records a request; it gates nothing.
 - `lf provider ls` and `lf provider show NAME` list connected providers and their docs without exposing credentials.
 - `lf docs layers` explains the five Lab Factory layers and seams.

@@ -83,8 +83,8 @@ def create_app(data_dir, *, api_url="http://127.0.0.1:8765", runner=None, harnes
             "X-Content-Type-Options": "nosniff",
             "Content-Security-Policy": (
                 "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
-                "connect-src 'self'; frame-src http: https:; frame-ancestors 'none'; "
-                "base-uri 'none'; form-action 'none'"
+                "img-src 'self' blob: data:; connect-src 'self'; frame-src 'self' http: https:; "
+                "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
             ),
         })
 

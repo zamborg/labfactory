@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="lf-token" content="__LF_FACTORY_TOKEN__">
+<link rel="icon" href="data:,">
 <title>Lab Factory</title>
 <style>
 :root{color-scheme:light;--bg:#f7f8fa;--surface:#fff;--side:#fafafb;--text:#222432;--muted:#606779;--line:#e4e6ec;--wash:#f0f1f5;--blue:#4c4ab2;--blue-ink:#fff;--tint:#eeedff;--green:#216144;--green-bg:#e7f4ec;--orange:#8a4a0e;--orange-bg:#fff1dd;--red:#a12646;--shadow:0 1px 2px #21233a06}
@@ -103,12 +104,45 @@ label{display:grid;gap:4px;font-weight:650;color:var(--muted);font-size:12px;min
 .budget{border:1px solid var(--line);border-radius:999px;padding:3px 8px;white-space:nowrap}
 .budget strong{color:var(--text)}
 #fund .form-grid{grid-template-columns:minmax(0,160px) minmax(0,160px) auto;justify-content:end}
-.lab-grid{display:grid;grid-template-columns:clamp(210px,19vw,268px) minmax(0,1fr) minmax(0,1.15fr);flex:1;min-height:0}
-.lab-grid.pane-closed{grid-template-columns:clamp(210px,19vw,268px) minmax(0,1fr)}
-.lab-grid.pane-closed .workspace{display:none}
-.lab-grid.pane-expanded{grid-template-columns:clamp(210px,19vw,268px) minmax(0,1fr)}
-.lab-grid.pane-expanded .conversation{display:none}
-.embed-hint{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px;border-bottom:1px solid var(--line);background:var(--side);font-size:12px;color:var(--muted)}
+.lab-grid{display:grid;grid-template-columns:clamp(210px,18vw,260px) minmax(300px,1fr) 6px minmax(280px,var(--pane-w,46%));flex:1;min-height:0}
+.lab-grid.pane-closed{grid-template-columns:clamp(210px,18vw,260px) minmax(0,1fr)}
+.lab-grid.pane-closed .workspace,.lab-grid.pane-closed .splitter{display:none}
+.lab-grid.pane-expanded{grid-template-columns:clamp(210px,18vw,260px) minmax(0,1fr)}
+.lab-grid.pane-expanded .conversation,.lab-grid.pane-expanded .splitter{display:none}
+.splitter{background:var(--line);cursor:col-resize;position:relative;transition:background .12s}
+.splitter::after{content:"";position:absolute;inset:0 -3px}
+.splitter:hover,.splitter.dragging,.splitter:focus-visible{background:var(--blue);outline:none}
+body.resizing{cursor:col-resize;user-select:none}
+body.resizing iframe{pointer-events:none}
+.count-pill{font-size:10px;font-weight:700;padding:1px 5px;border-radius:999px;background:var(--wash);color:var(--muted)}
+.tabs button[aria-selected=true] .count-pill{background:var(--surface);color:var(--blue)}
+.files-split{display:grid;grid-template-columns:minmax(165px,34%) minmax(0,1fr);flex:1;min-height:0}
+.file-tree{border-right:1px solid var(--line);background:var(--side);overflow:auto;padding:8px;display:flex;flex-direction:column;gap:8px;min-height:0}
+.file-search{padding:.36rem .52rem;font-size:12px}
+.file-group{display:grid;gap:2px}
+.file-group-label{font-size:10px;font-weight:750;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);padding:4px 6px 2px}
+.file-item{width:100%;justify-content:space-between;text-align:left;background:transparent;border-color:transparent;padding:.34rem .5rem;font-size:12px;font-weight:550;white-space:nowrap;overflow:hidden}
+.file-item span{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.file-item small{font-size:10px;flex:none}
+.file-item[aria-current=true]{background:var(--tint);color:var(--blue)}
+.file-viewer{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--surface)}
+.file-viewer-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--side);flex:none;flex-wrap:wrap}
+.file-viewer-path{font:600 12px/1.3 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
+.file-viewer-body{flex:1;min-height:0;overflow:auto;padding:14px 16px}
+.file-viewer-body.flush{padding:0;display:flex;flex-direction:column}
+.file-code{background:var(--side);border:1px solid var(--line);border-radius:8px;padding:11px 12px;overflow:auto;white-space:pre;font:12px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace}
+.file-img{max-width:100%;height:auto;border:1px solid var(--line);border-radius:8px;background:var(--side);display:block}
+.app-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-bottom:1px solid var(--line);background:var(--side);flex:none;flex-wrap:wrap}
+.app-pills{display:flex;align-items:center;gap:4px;overflow-x:auto;min-width:0;flex-wrap:wrap}
+.app-pills button[aria-pressed=true]{background:var(--tint);color:var(--blue);border-color:transparent}
+.activity-list,.link-list{flex:1;min-height:0;overflow:auto;padding:12px;display:grid;gap:8px;align-content:start}
+.commit-card,.link-card{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface);display:grid;gap:6px}
+.commit-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.commit-files{display:flex;flex-wrap:wrap;gap:4px}
+.commit-file{font-size:11px;padding:.2rem .45rem;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-weight:500}
+.diff-add{color:var(--green)}.diff-del{color:var(--red)}
+.link-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.link-url{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
 .sidebar,.conversation,.workspace{min-width:0;background:var(--surface)}
 .sidebar{background:var(--side);border-right:1px solid var(--line);overflow:auto;padding:15px 10px}
 .side-head{margin:8px 2px 6px;gap:3px}
@@ -171,7 +205,7 @@ summary{cursor:pointer}
 .tabs{position:relative;display:flex;align-items:center;gap:3px;overflow-x:auto;min-width:0}
 .tabs button{background:transparent;border-color:transparent}
 .tabs button[aria-selected=true],.tabs button[aria-pressed=true]{color:var(--blue);background:var(--tint)}
-.workspace-head{display:grid;gap:2px}
+.workspace-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .module-content{display:flex;flex-direction:column;min-height:0;flex:1}
 .module-content>.inline-form{overflow:auto}
 .frame{width:100%;flex:1;min-height:0;background:#fff;border:0}
@@ -182,7 +216,10 @@ summary{cursor:pointer}
 @media(max-width:1000px){.lab-actions{margin-left:0}.header-main{gap:8px}}
 @media(max-width:830px){
   .is-lab{height:auto;min-height:100dvh}.is-lab .site-header{align-items:start}
-  .lab-grid,.lab-grid.pane-closed{grid-template-columns:minmax(0,1fr)}
+  .lab-grid,.lab-grid.pane-closed,.lab-grid.pane-expanded{grid-template-columns:minmax(0,1fr)}
+  .splitter{display:none}
+  .files-split{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(140px,36%) minmax(0,1fr)}
+  .file-tree{border-right:0;border-bottom:1px solid var(--line)}
   .sidebar{border:0;border-bottom:1px solid var(--line);max-height:310px}
   .sidebar.mobile-closed{display:none}.mobile-only{display:inline-flex}
   .conversation{height:clamp(420px,72dvh,690px)}
@@ -230,9 +267,12 @@ summary{cursor:pointer}
   const factoryToken = tokenTag.content;
   tokenTag.remove();
   const state = {
-    labId: null, agentId: null, tab: "home", snapshot: null, events: [], queued: [],
+    labId: null, agentId: null, computerTab: null, appName: "home", preview: null,
+    selectedFile: null, fileView: null, fileRaw: false, fileFilter: "",
+    snapshot: null, events: [], queued: [],
     page: "labs", command: "", openForms: new Set(), moduleToken: "", busy: false, version: 0,
-    dev: localStorage.getItem("lf-dev") === "true", artifact: null, paneClosed: false, paneExpanded: false
+    dev: localStorage.getItem("lf-dev") === "true", paneClosed: false, paneExpanded: false,
+    paneWidth: localStorage.getItem("lf-pane-w") || ""
   };
   const painted = new WeakMap();
   let pollFlight = false;
@@ -272,6 +312,10 @@ summary{cursor:pointer}
     plug:'<path d="m9 4 0 4m6-4v4M7 8h10v3a5 5 0 0 1-10 0V8Zm5 8v4"/>',
     chat:'<path d="M20 11a7 7 0 0 1-7 7H5l1.5-3A7 7 0 1 1 20 11Z"/>',
     module:'<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 9h16"/>',
+    computer:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8m-4-4v4"/>',
+    file:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/><path d="M14 3v5h5"/>',
+    activity:'<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+    link:'<path d="M10 14a4 4 0 0 0 5.66 0l2.83-2.83a4 4 0 1 0-5.66-5.66L11.5 6.84"/><path d="M14 10a4 4 0 0 0-5.66 0L5.51 12.83a4 4 0 1 0 5.66 5.66l1.33-1.33"/>',
     moon:'<path d="M20 15A8.5 8.5 0 0 1 9 4a8.5 8.5 0 1 0 11 11Z"/>',
     sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19m0-14-1.4 1.4M6.4 17.6 5 19"/>',
     arrow:'<path d="M5 12h14m-6-6 6 6-6 6"/>'
@@ -492,9 +536,7 @@ summary{cursor:pointer}
             label("Task", input("task", "required"), "wide") + label("Name", input("name", 'placeholder="Optional"')) +
             label("Harness", select("harness", option("", "Inherit") + harnessOptions())), "Start Session", "Bounded workers report back to their parent and close.")}</div>
           <div class="agent-list" id="agents"></div>
-          <div class="side-head spread"><span class="eyebrow">Modules</span>${action("tab", "+ Module", "+", "flat")}</div>
-          <div class="module-list" id="side-modules"></div>
-          <code class="dev-only">tmux attach -t labfactory</code>
+          <code class="dev-only" style="display:block;margin-top:12px;padding:0 4px">tmux attach -t labfactory</code>
         </aside>
         <section class="conversation" aria-label="Conversation">
           <div class="chat-head spread" id="chat-head"></div>
@@ -505,14 +547,19 @@ summary{cursor:pointer}
               <button class="primary small" type="submit">Send ${icon("arrow")}</button></div>
             ${commandBar("")}</form></div>
         </section>
-        <section class="workspace" id="workspace" aria-label="Modules and artifacts">
-          <div class="workspace-head"><div class="tabs" id="tabs" role="tablist" aria-label="Modules"></div>
-            <div class="toolbar" id="module-controls"></div></div>
-          <div id="module" class="module-content" role="tabpanel"></div>
+        <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-label="Resize Computer pane" tabindex="0"></div>
+        <section class="workspace" id="workspace" aria-label="PI Computer">
+          <div class="workspace-head">
+            <div class="tabs" id="tabs" role="tablist" aria-label="Computer"></div>
+            <div class="toolbar" id="computer-controls"></div>
+          </div>
+          <div id="computer-body" class="module-content" role="tabpanel"></div>
         </section>
       </div>${commandBar(state.command, 'id="last-command"')}`;
+    applyPaneWidth();
+    bindSplitter();
     paintLab();
-    paintModule();
+    paintComputer();
     paintEvents(true);
     updateForm(document.querySelector('#chat-form form'));
   }
@@ -557,7 +604,7 @@ summary{cursor:pointer}
       ${agent && agent !== pi && agent.state !== "closed" ? action("close", "Close", agent.id, "danger flat") : ""}
       <button class="small flat mobile-only" type="button" data-action="sidebar" aria-controls="sidebar" aria-expanded="${!sidebarClosed}">Team</button>
       <button class="small flat" type="button" data-action="pane" aria-controls="workspace" aria-expanded="${!state.paneClosed}">
-        ${state.paneClosed ? "Show Modules" : "Hide Modules"}</button></div>`);
+        ${icon("computer")} ${state.paneClosed ? "Computer" : "Hide Computer"}</button></div>`);
     document.querySelector("#chat-form").hidden = !agent || agent.state === "closed";
   }
 
@@ -571,62 +618,397 @@ summary{cursor:pointer}
   const externalLink = (url, title, cls = "") =>
     `<a class="${cls}" href="${e(url)}" target="_blank" rel="noopener noreferrer">${title}</a>`;
 
-  function paintModule(reload = false) {
-    const modules = [...state.snapshot.modules].sort((a, b) => Number(b.name === "home") - Number(a.name === "home"));
-    if (!["+", "!artifact"].includes(state.tab) && !modules.some(module => module.name === state.tab)) state.tab = "home";
-    const moduleTitle = module => module.name === "home" ? "Home" : module.title || module.name;
-    setContent(document.querySelector("#side-modules"), modules.map(module =>
-      `<button type="button" class="module-pick" data-action="tab" data-value="${e(module.name)}"
-        aria-current="${state.tab === module.name}">${icon("module")} ${e(moduleTitle(module))}</button>`).join(""));
-    const tabs = modules.map(module => [module.name, moduleTitle(module), "tab"]);
-    if (state.artifact) tabs.push(["!artifact", state.artifact.title, "tab"]);
-    tabs.push(["+", "+", "tab"]);
-    setContent(document.querySelector("#tabs"), tabs.map(([name, title, handler], index) =>
-      `<button type="button" class="small" id="module-tab-${index}" role="tab" aria-controls="module"
-        tabindex="${state.tab === name || (!modules.length && !state.artifact && index === 0) ? 0 : -1}" aria-selected="${state.tab === name}"
-        aria-label="${e(name === "+" ? "Add Module" : title)}" data-action="${handler}" data-value="${e(name)}">${e(title)}</button>`).join(""));
-    const tab = document.querySelector('#tabs [aria-selected="true"]');
-    if (tab && (tab.offsetLeft < tab.parentElement.scrollLeft ||
-        tab.offsetLeft + tab.offsetWidth > tab.parentElement.scrollLeft + tab.parentElement.clientWidth)) {
-      tab.parentElement.scrollLeft = tab.offsetLeft;
+  function isLocalUrl(value) {
+    try {
+      const {protocol, hostname} = new URL(value);
+      return /^https?:$/.test(protocol) && ["127.0.0.1", "localhost", "::1", "[::1]"].includes(hostname);
+    } catch { return false; }
+  }
+
+  function encodePath(relPath) {
+    return relPath.split("/").map(encodeURIComponent).join("/");
+  }
+
+  function formatBytes(bytes) {
+    const n = Number(bytes) || 0;
+    if (n >= 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + " MB";
+    if (n >= 1024) return (n / 1024).toFixed(1) + " KB";
+    return n + " B";
+  }
+
+  function formatTime(ts) {
+    if (!ts) return "";
+    const diff = Math.max(0, Math.floor(Date.now() / 1000 - ts));
+    if (diff < 60) return "just now";
+    if (diff < 3600) return Math.floor(diff / 60) + "m ago";
+    if (diff < 86400) return Math.floor(diff / 3600) + "h ago";
+    return new Date(ts * 1000).toLocaleDateString(undefined, {month:"short", day:"numeric", hour:"2-digit", minute:"2-digit"});
+  }
+
+  function homeIsStub(files) {
+    const home = (files || []).find(item => item.path === "modules/home/index.html");
+    return !home || home.size <= 64;
+  }
+
+  function runnableApps(modules) {
+    return [...(modules || [])]
+      .filter(m => m.kind === "static" || (m.kind === "url" && isLocalUrl(m.url)))
+      .sort((a, b) => Number(b.name === "home") - Number(a.name === "home"));
+  }
+
+  function externalLinksList() {
+    const seen = new Map();
+    for (const mod of state.snapshot?.modules || []) {
+      if (mod.kind === "url" && !isLocalUrl(mod.url)) {
+        const url = safeUrl(mod.url);
+        if (url) seen.set(url, {url, title: mod.title || artifactTitle(url), source: "Pinned link", moduleName: mod.name});
+      }
     }
-    const panel = document.querySelector("#module");
-    panel.setAttribute("aria-label", tab?.getAttribute("aria-label") || "Modules");
-    const controls = document.querySelector("#module-controls");
-    if (state.tab === "+") {
-      setContent(controls, "");
-      setContent(panel, form("module", label("Name", input("name", 'required pattern="[A-Za-z0-9_\\-]+"')) +
-        label("Kind", select("kind", option("static", "Static files") + option("url", "Website"))) +
-        label("Source", input("source", 'placeholder="index.html or https://…"')), "Add Module"));
-      updateForm(panel.querySelector("form"));
+    for (const ev of state.events || []) {
+      if (ev.type !== "text" && ev.type !== "message") continue;
+      for (const match of String(ev.text || "").replace(/\x60[^\x60]*\x60/g, "").matchAll(/https?:\/\/[^\s<>"'\x60]+/gi)) {
+        const url = safeUrl(match[0].replace(/[.,;!?]+$/, "").replace(/\)+$/, ""));
+        if (url && !isLocalUrl(url) && !seen.has(url)) {
+          seen.set(url, {url, title: artifactTitle(url), source: "Conversation", moduleName: null});
+        }
+      }
+    }
+    return [...seen.values()];
+  }
+
+  function visibleFiles(files) {
+    return (files || []).filter(item => state.dev || !item.path.endsWith("/transcript.jsonl"));
+  }
+
+  function applyPaneWidth() {
+    const grid = document.querySelector(".lab-grid");
+    if (!grid) return;
+    if (state.paneWidth) grid.style.setProperty("--pane-w", state.paneWidth);
+    else grid.style.removeProperty("--pane-w");
+  }
+
+  function bindSplitter() {
+    const splitter = document.querySelector("#splitter");
+    const grid = document.querySelector(".lab-grid");
+    if (!splitter || !grid) return;
+    const setWidth = px => {
+      const clamped = Math.max(280, Math.min(Math.round(grid.clientWidth * 0.72), Math.round(px)));
+      state.paneWidth = clamped + "px";
+      localStorage.setItem("lf-pane-w", state.paneWidth);
+      applyPaneWidth();
+    };
+    splitter.addEventListener("pointerdown", event => {
+      event.preventDefault();
+      splitter.setPointerCapture(event.pointerId);
+      splitter.classList.add("dragging");
+      document.body.classList.add("resizing");
+      const move = eMove => setWidth(grid.getBoundingClientRect().right - eMove.clientX);
+      const stop = () => {
+        splitter.classList.remove("dragging");
+        document.body.classList.remove("resizing");
+        splitter.removeEventListener("pointermove", move);
+        splitter.removeEventListener("pointerup", stop);
+        splitter.removeEventListener("pointercancel", stop);
+      };
+      splitter.addEventListener("pointermove", move);
+      splitter.addEventListener("pointerup", stop);
+      splitter.addEventListener("pointercancel", stop);
+    });
+    splitter.addEventListener("dblclick", () => {
+      state.paneWidth = "";
+      localStorage.removeItem("lf-pane-w");
+      applyPaneWidth();
+    });
+    splitter.addEventListener("keydown", event => {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      const ws = document.querySelector("#workspace");
+      const current = ws ? ws.getBoundingClientRect().width : 420;
+      if (event.key === "ArrowLeft") setWidth(current + 36);
+      else if (event.key === "ArrowRight") setWidth(current - 36);
+      else if (event.key === "Home") setWidth(grid.clientWidth * 0.65);
+      else if (event.key === "End") setWidth(300);
+    });
+  }
+
+  function revokeFileBlob() {
+    if (state.fileView?.blobUrl) {
+      URL.revokeObjectURL(state.fileView.blobUrl);
+      state.fileView.blobUrl = null;
+    }
+  }
+
+  async function loadSelectedFile(force = false) {
+    const rel = state.selectedFile;
+    if (!rel || !state.labId || !state.snapshot) return;
+    const meta = state.snapshot.files.find(item => item.path === rel);
+    if (!meta) {
+      revokeFileBlob();
+      state.fileView = {path: rel, missing: true};
+      if (state.computerTab === "files") paintFiles();
       return;
     }
-    const artifact = state.tab === "!artifact";
-    const module = modules.find(item => item.name === state.tab);
-    if (!module && !artifact) {
-      setContent(controls, "");
-      setContent(panel, '<p class="empty">No Modules yet.</p>');
+    if (!force && state.fileView && state.fileView.path === rel && state.fileView.mtime === meta.mtime) {
       return;
     }
-    const title = artifact ? state.artifact.title : moduleTitle(module);
-    const isStatic = !artifact && module.kind === "static";
-    const fragment = new URLSearchParams({lf_read:state.moduleToken, lab:state.labId});
-    const rev = isStatic && module.revision ? "?v=" + module.revision : "";
-    const url = artifact ? state.artifact.url : isStatic
-      ? labPath(state.labId) + "/m/" + id(module.name) + "/" + rev + "#" + fragment : safeUrl(module.url);
+    const labId = state.labId;
+    const version = state.version;
+    revokeFileBlob();
+    state.fileView = {path: rel, mtime: meta.mtime, kind: meta.kind, size: meta.size, loading: true};
+    if (state.computerTab === "files") paintFiles();
+    if (meta.kind === "binary") {
+      state.fileView = {path: rel, mtime: meta.mtime, kind: meta.kind, size: meta.size, loading: false};
+      if (state.computerTab === "files") paintFiles();
+      return;
+    }
+    try {
+      const response = await fetch("/v1" + labPath(labId) + "/files/" + encodePath(rel), {
+        headers: {Authorization: "Bearer " + factoryToken}
+      });
+      if (!response.ok) throw new Error("Could not read file (" + response.status + ")");
+      if (state.labId !== labId || state.selectedFile !== rel || version !== state.version) return;
+      if (meta.kind === "image") {
+        const blob = await response.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        state.fileView = {path: rel, mtime: meta.mtime, kind: meta.kind, size: meta.size, blobUrl, loading: false};
+      } else {
+        const text = await response.text();
+        state.fileView = {path: rel, mtime: meta.mtime, kind: meta.kind, size: meta.size, text, loading: false};
+      }
+      if (state.computerTab === "files") paintFiles();
+    } catch (error) {
+      if (state.labId === labId && state.selectedFile === rel) {
+        state.fileView = {path: rel, mtime: meta.mtime, kind: meta.kind, size: meta.size, error: error.message, loading: false};
+        if (state.computerTab === "files") paintFiles();
+      }
+    }
+  }
+
+  function paintComputer(reload = false) {
+    if (!state.snapshot) return;
+    const files = visibleFiles(state.snapshot.files);
+    const apps = runnableApps(state.snapshot.modules);
+    const commits = state.snapshot.activity || [];
+    const links = externalLinksList();
+    if (!state.computerTab) {
+      const hasRealApp = !homeIsStub(state.snapshot.files) || apps.some(a => a.name !== "home");
+      state.computerTab = hasRealApp ? "apps" : "files";
+    }
+    const tabDefs = [
+      ["files", "Files", files.length],
+      ["apps", "Apps", apps.length + (state.preview ? 1 : 0)],
+      ["activity", "Activity", commits.length],
+      ["links", "Links", links.length],
+    ];
+    setContent(document.querySelector("#tabs"), tabDefs.map(([key, title, count], index) =>
+      `<button type="button" class="small" id="computer-tab-${index}" role="tab" aria-controls="computer-body"
+        tabindex="${state.computerTab === key ? 0 : -1}" aria-selected="${state.computerTab === key}"
+        data-action="computer-tab" data-value="${key}">${e(title)} <span class="count-pill">${count}</span></button>`).join(""));
+    const controls = document.querySelector("#computer-controls");
     setContent(controls, `${action("expand", state.paneExpanded ? "Split view" : "Expand", "", "flat")}
-      ${url ? action("reload", "Reload", "", "flat") +
-      externalLink(url, "Open in new tab ↗", "button small flat") : ""}
-      ${artifact ? action("dismiss-artifact", "Dismiss", "", "flat")
-        : module.name !== "home" ? action("rm", "Remove", module.name, "danger flat") : ""}`);
-    const hint = !isStatic && url
-      ? `<div class="embed-hint"><span>External site · If blank, this site blocks embedding.</span>${externalLink(url, "Open in new tab ↗")}</div>`
-      : "";
-    const markup = url ? `${hint}<iframe class="frame" title="${e(title)}" referrerpolicy="no-referrer"
-      sandbox="${isStatic ? "allow-scripts allow-popups allow-popups-to-escape-sandbox" : "allow-scripts allow-forms allow-popups"}" src="${e(url)}"></iframe>`
-      : '<p class="empty">This Module has no valid URL.</p>';
-    if (reload) painted.delete(panel);
-    setContent(panel, markup);
+      ${action("reload", "Refresh", "", "flat")}`);
+    const body = document.querySelector("#computer-body");
+    body.setAttribute("aria-label", tabDefs.find(([k]) => k === state.computerTab)?.[1] || "Computer");
+    if (state.computerTab === "files") paintFiles(reload);
+    else if (state.computerTab === "apps") paintApps(reload);
+    else if (state.computerTab === "activity") paintActivity();
+    else paintLinks();
+  }
+
+  function paintFiles(reload = false) {
+    const body = document.querySelector("#computer-body");
+    const files = visibleFiles(state.snapshot.files);
+    if (!state.selectedFile || !files.some(f => f.path === state.selectedFile)) {
+      const piBot = `agents/${state.snapshot.lab.pi_agent_id}/BOT.md`;
+      const preferred = files.find(f => !f.path.startsWith("docs/") && !f.path.startsWith("agents/") && f.path !== "modules/home/index.html" && f.path !== "modules/home/module.toml")
+        || files.find(f => f.path === piBot)
+        || files[0];
+      state.selectedFile = preferred?.path || null;
+      state.fileRaw = false;
+    }
+    const query = state.fileFilter.trim().toLowerCase();
+    const filtered = query ? files.filter(f => f.path.toLowerCase().includes(query)) : files;
+    const groups = new Map();
+    for (const item of filtered) {
+      const parts = item.path.split("/");
+      const group = parts.length === 1 ? "Workspace" : parts[0];
+      if (!groups.has(group)) groups.set(group, []);
+      groups.get(group).push(item);
+    }
+    const order = ["Workspace", "modules", "agents", "docs"];
+    const sortedGroups = [...groups.entries()].sort((a, b) => {
+      const ia = order.indexOf(a[0]), ib = order.indexOf(b[0]);
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || a[0].localeCompare(b[0]);
+    });
+    const treeMarkup = `<div class="file-tree">
+      <input class="file-search" type="search" placeholder="Filter files…" aria-label="Filter workspace files" value="${e(state.fileFilter)}" data-filter="files">
+      ${sortedGroups.length ? sortedGroups.map(([group, items]) => `<div class="file-group">
+        <div class="file-group-label">${e(group)}</div>
+        ${items.map(item => {
+          const label = group === "Workspace" ? item.path : item.path.slice(group.length + 1);
+          return `<button type="button" class="file-item" data-action="open-file" data-value="${e(item.path)}"
+            aria-current="${item.path === state.selectedFile}" title="${e(item.path)}">
+            <span>${e(label)}</span><small class="muted">${formatBytes(item.size)}</small></button>`;
+        }).join("")}</div>`).join("") : '<small class="muted" style="padding:6px">No matching files.</small>'}
+    </div>`;
+    let viewerMarkup = '<div class="empty empty-area"><span class="empty-icon">' + icon("file") + '</span><h3>No file selected</h3><p>Pick a file from the PI’s workspace to inspect it.</p></div>';
+    const sel = state.selectedFile;
+    if (sel) {
+      const fv = state.fileView;
+      const meta = files.find(f => f.path === sel);
+      const canToggleRaw = meta && (meta.kind === "markdown" || meta.kind === "html");
+      let contentHtml = '<p class="empty">Loading file…</p>';
+      let flush = false;
+      if (fv?.missing) contentHtml = '<p class="empty">File was removed from the workspace.</p>';
+      else if (fv?.error) contentHtml = `<p class="empty">${e(fv.error)}</p>`;
+      else if (fv && fv.path === sel && !fv.loading) {
+        if (fv.kind === "html" && !state.fileRaw) {
+          flush = true;
+          contentHtml = `<iframe class="frame" title="${e(sel)}" referrerpolicy="no-referrer"
+            sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+            srcdoc="${e(fv.text || "")}"></iframe>`;
+        } else if (fv.kind === "markdown" && !state.fileRaw) {
+          contentHtml = `<div class="markdown">${markdown(fv.text || "")}</div>`;
+        } else if (fv.kind === "image" && fv.blobUrl) {
+          contentHtml = `<img class="file-img" src="${e(fv.blobUrl)}" alt="${e(sel)}">`;
+        } else if (fv.kind === "binary") {
+          contentHtml = `<div class="empty empty-area"><span class="empty-icon">${icon("file")}</span>
+            <h3>${e(sel.split("/").pop())}</h3><p>${formatBytes(fv.size)} · Binary file</p>
+            ${action("download-file", "Download", sel, "primary")}</div>`;
+        } else {
+          contentHtml = `<pre class="file-code"><code>${e(fv.text || "")}</code></pre>`;
+        }
+      }
+      viewerMarkup = `<div class="file-viewer">
+        <div class="file-viewer-head">
+          <span class="file-viewer-path">${e(sel)}</span>
+          <div class="toolbar">
+            ${meta ? `<small class="muted">${formatBytes(meta.size)}</small>` : ""}
+            ${canToggleRaw ? action("toggle-raw", state.fileRaw ? "Preview" : "Source", "", "flat") : ""}
+            ${action("download-file", "Download", sel, "flat")}
+          </div>
+        </div>
+        <div class="file-viewer-body${flush ? " flush" : ""}">${contentHtml}</div>
+      </div>`;
+    }
+    const markup = `<div class="files-split">${treeMarkup}${viewerMarkup}</div>`;
+    const activeSearch = document.activeElement?.matches?.('[data-filter="files"]');
+    if (reload) painted.delete(body);
+    if (!activeSearch) setContent(body, markup);
+    else {
+      const viewerHost = body.querySelector(".file-viewer");
+      if (viewerHost) {
+        const temp = document.createElement("div");
+        temp.innerHTML = viewerMarkup;
+        viewerHost.replaceWith(temp.firstElementChild);
+      }
+    }
+    if (sel) void loadSelectedFile(reload);
+  }
+
+  function paintApps(reload = false) {
+    const body = document.querySelector("#computer-body");
+    const apps = runnableApps(state.snapshot.modules);
+    const moduleTitle = mod => mod.name === "home" ? "Home" : mod.title || mod.name;
+    if (!["+", "!preview"].includes(state.appName) && !apps.some(a => a.name === state.appName)) {
+      state.appName = apps[0]?.name || "+";
+    }
+    const pills = apps.map(mod =>
+      `<button type="button" class="small" data-action="open-app" data-value="${e(mod.name)}"
+        aria-pressed="${state.appName === mod.name}">${e(moduleTitle(mod))}</button>`
+    );
+    if (state.preview) {
+      pills.push(`<button type="button" class="small" data-action="open-app" data-value="!preview"
+        aria-pressed="${state.appName === "!preview"}">${e(state.preview.title)}</button>`);
+    }
+    pills.push(`<button type="button" class="small flat" data-action="open-app" data-value="+"
+      aria-pressed="${state.appName === "+"}">+ Add app</button>`);
+    if (state.appName === "+") {
+      setContent(body, `<div class="app-bar"><div class="app-pills">${pills.join("")}</div></div>` +
+        form("module",
+          label("Name", input("name", 'required pattern="[A-Za-z0-9_\\-]+" placeholder="dashboard"')) +
+          label("Kind", select("kind", option("static", "Static HTML app") + option("url", "Local preview or link URL"))) +
+          label("Source", input("source", 'placeholder="index.html or http://127.0.0.1:8000"')),
+          "Save"));
+      updateForm(body.querySelector("form"));
+      return;
+    }
+    const isPreview = state.appName === "!preview" && state.preview;
+    const mod = !isPreview ? apps.find(a => a.name === state.appName) : null;
+    if (!isPreview && !mod) {
+      setContent(body, `<div class="app-bar"><div class="app-pills">${pills.join("")}</div></div>
+        <div class="empty empty-area"><span class="empty-icon">${icon("module")}</span><h3>No apps yet</h3>
+        <p>Ask the PI to build a dashboard or start a local preview server.</p></div>`);
+      return;
+    }
+    const isStatic = !isPreview && mod.kind === "static";
+    if (isStatic && mod.name === "home" && homeIsStub(state.snapshot.files)) {
+      setContent(body, `<div class="app-bar"><div class="app-pills">${pills.join("")}</div></div>
+        <div class="empty empty-area"><span class="empty-icon">${icon("computer")}</span>
+        <h3>Home app is empty</h3>
+        <p>Your PI hasn’t built a Lab homepage yet. Ask it to create a dashboard, or browse its workspace files.</p>
+        ${action("computer-tab", "Browse Files", "files", "primary")}</div>`);
+      return;
+    }
+    const title = isPreview ? state.preview.title : moduleTitle(mod);
+    const fragment = new URLSearchParams({lf_read: state.moduleToken, lab: state.labId});
+    const rev = isStatic && mod.revision ? "?v=" + mod.revision : "";
+    const url = isPreview ? state.preview.url : isStatic
+      ? labPath(state.labId) + "/m/" + id(mod.name) + "/" + rev + "#" + fragment : safeUrl(mod.url);
+    const appActions = `${url ? externalLink(url, "Open ↗", "button small flat") : ""}
+      ${isPreview ? action("dismiss-preview", "Close", "", "flat")
+        : mod.name !== "home" ? action("rm", "Remove", mod.name, "danger flat") : ""}`;
+    const markup = `<div class="app-bar"><div class="app-pills">${pills.join("")}</div><div class="toolbar">${appActions}</div></div>` +
+      (url ? `<iframe class="frame" title="${e(title)}" referrerpolicy="no-referrer"
+        sandbox="${isStatic ? "allow-scripts allow-popups allow-popups-to-escape-sandbox" : "allow-scripts allow-forms allow-popups allow-same-origin"}"
+        src="${e(url)}"></iframe>` : '<p class="empty">This app has no valid URL.</p>');
+    if (reload) painted.delete(body);
+    setContent(body, markup);
+  }
+
+  function paintActivity() {
+    const body = document.querySelector("#computer-body");
+    const commits = state.snapshot.activity || [];
+    if (!commits.length) {
+      setContent(body, `<div class="empty empty-area"><span class="empty-icon">${icon("activity")}</span>
+        <h3>No workspace activity yet</h3><p>Every agent turn commits its changes to the Lab’s git history.</p></div>`);
+      return;
+    }
+    const fileSet = new Set((state.snapshot.files || []).map(f => f.path));
+    setContent(body, `<div class="activity-list">${commits.map(commit => `
+      <article class="commit-card">
+        <div class="commit-head">
+          <strong>${e(commit.subject)}</strong>
+          <small class="muted">${e(formatTime(commit.timestamp))} · <code>${e(commit.hash)}</code></small>
+        </div>
+        ${commit.files?.length ? `<div class="commit-files">${commit.files.slice(0, 12).map(f => {
+          const stats = f.added !== null ? ` <span class="diff-add">+${f.added}</span> <span class="diff-del">-${f.removed}</span>` : "";
+          return fileSet.has(f.path)
+            ? `<button type="button" class="commit-file" data-action="open-file" data-value="${e(f.path)}">${e(f.path)}${stats}</button>`
+            : `<span class="badge">${e(f.path)}</span>`;
+        }).join("")}${commit.files.length > 12 ? `<span class="badge">+${commit.files.length - 12} more</span>` : ""}</div>` : ""}
+      </article>`).join("")}</div>`);
+  }
+
+  function paintLinks() {
+    const body = document.querySelector("#computer-body");
+    const links = externalLinksList();
+    if (!links.length) {
+      setContent(body, `<div class="empty empty-area"><span class="empty-icon">${icon("link")}</span>
+        <h3>No external links yet</h3><p>W&amp;B Runs, Agent Lens traces, GitHub links, and URL modules appear here.</p></div>`);
+      return;
+    }
+    setContent(body, `<div class="link-list">${links.map(item => `
+      <article class="link-card">
+        <div class="link-card-head">
+          <div><strong>${e(item.title)}</strong> <span class="badge">${e(item.source)}</span></div>
+          <div class="toolbar">
+            ${externalLink(item.url, "Open ↗", "button small primary")}
+            ${item.moduleName ? action("rm", "Remove", item.moduleName, "danger flat") : ""}
+          </div>
+        </div>
+        <span class="link-url">${e(item.url)}</span>
+      </article>`).join("")}</div>`);
   }
 
   function inlineMarkdown(text, depth = 0, links = true) {
@@ -723,7 +1105,8 @@ summary{cursor:pointer}
   }
 
   function artifactTitle(url) {
-    const {hostname, pathname} = new URL(url);
+    const {hostname, port, pathname} = new URL(url);
+    if (isLocalUrl(url)) return "Preview" + (port ? " :" + port : "");
     const run = pathname.match(/\/runs\/([A-Za-z0-9_-]+)/);
     if ((/^(?:www\.)?wandb\.ai$/.test(hostname) || hostname === "forge.coreweave.com") && run)
       return "W&B Run · " + run[1];
@@ -732,11 +1115,6 @@ summary{cursor:pointer}
       return "W&B Project";
     if (/^(?:www\.)?github\.com$/.test(hostname)) return "GitHub";
     return hostname;
-  }
-
-  function blocksFraming(url) {
-    const {hostname} = new URL(url);
-    return /^(?:www\.)?(?:wandb\.ai|github\.com)$/.test(hostname) || hostname === "forge.coreweave.com";
   }
 
   function artifactChips(value) {
@@ -750,18 +1128,25 @@ summary{cursor:pointer}
       }
       return true;
     }).join("\n");
+    const filePaths = new Set((state.snapshot?.files || []).map(f => f.path));
+    const mentionedFiles = [];
+    for (const match of text.matchAll(/\x60([A-Za-z0-9_./-]+\.[A-Za-z0-9]+)\x60|\b([A-Za-z0-9_-]+\/[A-Za-z0-9_./-]+\.[A-Za-z0-9]+)\b/g)) {
+      const candidate = (match[1] || match[2] || "").replace(/^\.\//, "");
+      if (filePaths.has(candidate) && !mentionedFiles.includes(candidate)) mentionedFiles.push(candidate);
+    }
     const refs = new Set([...text.matchAll(/\bmodule[: ]+([A-Za-z0-9_-]+)|\x60([A-Za-z0-9_-]+)\x60/gi)]
       .map(match => (match[1] || match[2]).toLowerCase()));
-    const modules = state.snapshot.modules.filter(module => refs.has(module.name.toLowerCase()));
+    const apps = runnableApps(state.snapshot?.modules || []).filter(mod => refs.has(mod.name.toLowerCase()));
     const urls = [...new Set([...text.replace(/\x60[^\x60]*\x60/g, "").matchAll(/https?:\/\/[^\s<>"'\x60]+/gi)]
       .map(match => safeUrl(match[0].replace(/[.,;!?]+$/, "").replace(/\)+$/, ""))).filter(Boolean))];
     const shown = urls.slice(0, 6);
-    const chips = modules.map(module => action("tab", module.name === "home" ? "Home" : module.title || module.name, module.name))
-      .concat(shown.map(url => blocksFraming(url)
-        ? externalLink(url, e(artifactTitle(url)) + " ↗", "button small")
-        : action("artifact", artifactTitle(url) + " ↗", url)));
+    const chips = mentionedFiles.slice(0, 5).map(file => action("open-file", file, file))
+      .concat(apps.map(mod => action("open-app", mod.name === "home" ? "Home" : mod.title || mod.name, mod.name)))
+      .concat(shown.map(url => isLocalUrl(url)
+        ? action("preview", artifactTitle(url), url)
+        : externalLink(url, e(artifactTitle(url)) + " ↗", "button small")));
     if (urls.length > shown.length) chips.push(`<span class="badge">+${urls.length - shown.length} more links</span>`);
-    return chips.length ? `<div class="artifacts" aria-label="Referenced artifacts">${chips.join("")}</div>` : "";
+    return chips.length ? `<div class="artifacts" aria-label="Referenced files and links">${chips.join("")}</div>` : "";
   }
 
   function paintEvents(reset = false) {
@@ -826,14 +1211,18 @@ summary{cursor:pointer}
       return;
     }
     const path = labPath(current);
-    const [lab, agents, usage, modules] = await Promise.all([
+    const [lab, agents, usage, modules, files, activity] = await Promise.all([
       api(path), api(path + "/agents"), api(path + "/usage"),
-      api(path + "/modules", {withHeaders:true})
+      api(path + "/modules", {withHeaders:true}),
+      api(path + "/files"),
+      api(path + "/activity")
     ]);
     if (version !== state.version) return;
-    const moduleChanged = JSON.stringify(state.snapshot?.modules) !== JSON.stringify(modules.data);
+    const computerChanged = JSON.stringify(state.snapshot?.modules) !== JSON.stringify(modules.data)
+      || JSON.stringify(state.snapshot?.files) !== JSON.stringify(files)
+      || JSON.stringify(state.snapshot?.activity) !== JSON.stringify(activity);
     state.moduleToken = modules.headers.get("X-LF-Module-Token") || "";
-    state.snapshot = {lab, agents, usage, modules:modules.data};
+    state.snapshot = {lab, agents, usage, modules:modules.data, files, activity};
     if (!agents.some(agent => agent.id === state.agentId)) state.agentId = lab.pi_agent_id;
     const agent = state.agentId;
     const [events, queued] = await Promise.all([
@@ -841,12 +1230,15 @@ summary{cursor:pointer}
       api(agentPath(agent) + "/messages")
     ]);
     if (version !== state.version || agent !== state.agentId) return;
+    const eventsChanged = JSON.stringify(state.events) !== JSON.stringify(events);
     state.events = events;
     state.queued = queued;
     if (render) renderLab();
     else {
       paintLab();
-      if (moduleChanged && state.tab !== "+") paintModule();
+      if ((computerChanged || (eventsChanged && state.computerTab === "links")) && !(state.computerTab === "apps" && state.appName === "+")) {
+        paintComputer();
+      }
       paintEvents();
     }
   }
@@ -858,8 +1250,14 @@ summary{cursor:pointer}
     state.page = location.hash === "#connectors" ? "connectors" : "labs";
     state.agentId = null;
     state.snapshot = null;
-    state.tab = "home";
-    state.artifact = null;
+    state.computerTab = null;
+    state.appName = "home";
+    state.preview = null;
+    state.selectedFile = null;
+    revokeFileBlob();
+    state.fileView = null;
+    state.fileRaw = false;
+    state.fileFilter = "";
     state.paneClosed = false;
     state.paneExpanded = false;
     state.events = [];
@@ -987,6 +1385,37 @@ summary{cursor:pointer}
     const element = event.target.closest("form[data-form]");
     if (element) updateForm(element);
     if (event.target.matches('[name="message"]')) resizeComposer(event.target);
+    if (event.target.matches('[data-filter="files"]')) {
+      state.fileFilter = event.target.value;
+      const body = document.querySelector("#computer-body");
+      const files = visibleFiles(state.snapshot?.files || []);
+      const query = state.fileFilter.trim().toLowerCase();
+      const filtered = query ? files.filter(f => f.path.toLowerCase().includes(query)) : files;
+      const groups = new Map();
+      for (const item of filtered) {
+        const parts = item.path.split("/");
+        const group = parts.length === 1 ? "Workspace" : parts[0];
+        if (!groups.has(group)) groups.set(group, []);
+        groups.get(group).push(item);
+      }
+      const order = ["Workspace", "modules", "agents", "docs"];
+      const sortedGroups = [...groups.entries()].sort((a, b) => {
+        const ia = order.indexOf(a[0]), ib = order.indexOf(b[0]);
+        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || a[0].localeCompare(b[0]);
+      });
+      const tree = body?.querySelector(".file-tree");
+      if (tree) {
+        for (const node of [...tree.querySelectorAll(".file-group, small.muted")]) node.remove();
+        tree.insertAdjacentHTML("beforeend", sortedGroups.length ? sortedGroups.map(([group, items]) => `<div class="file-group">
+          <div class="file-group-label">${e(group)}</div>
+          ${items.map(item => {
+            const label = group === "Workspace" ? item.path : item.path.slice(group.length + 1);
+            return `<button type="button" class="file-item" data-action="open-file" data-value="${e(item.path)}"
+              aria-current="${item.path === state.selectedFile}" title="${e(item.path)}">
+              <span>${e(label)}</span><small class="muted">${formatBytes(item.size)}</small></button>`;
+          }).join("")}</div>`).join("") : '<small class="muted" style="padding:6px">No matching files.</small>');
+      }
+    }
   });
 
   function resizeComposer(textarea) {
@@ -1043,7 +1472,14 @@ summary{cursor:pointer}
       const [path, method, body, command] = operation(element);
       void mutate(path, method, body, command, async data => {
         if (element.dataset.form === "lab") { location.hash = "lab/" + data.id; ++state.version; }
-        else if (element.dataset.form === "module") state.tab = data.name;
+        else if (element.dataset.form === "module") {
+          if (data.kind === "url" && !isLocalUrl(data.url)) {
+            state.computerTab = "links";
+          } else {
+            state.computerTab = "apps";
+            state.appName = data.name;
+          }
+        }
         else {
           element.reset();
           if (element.dataset.form === "send") resizeComposer(element.elements.message);
@@ -1145,7 +1581,7 @@ summary{cursor:pointer}
         if (state.paneClosed) state.paneExpanded = false;
         document.querySelector(".lab-grid").classList.toggle("pane-closed", state.paneClosed);
         document.querySelector(".lab-grid").classList.remove("pane-expanded");
-        button.textContent = state.paneClosed ? "Show Modules" : "Hide Modules";
+        button.innerHTML = `${icon("computer")} ${state.paneClosed ? "Computer" : "Hide Computer"}`;
         button.setAttribute("aria-expanded", String(!state.paneClosed));
         break;
       case "expand":
@@ -1153,24 +1589,65 @@ summary{cursor:pointer}
         if (state.paneExpanded) state.paneClosed = false;
         document.querySelector(".lab-grid").classList.toggle("pane-expanded", state.paneExpanded);
         document.querySelector(".lab-grid").classList.remove("pane-closed");
-        paintModule();
+        paintComputer();
         break;
-      case "artifact": {
+      case "computer-tab":
+        state.computerTab = value;
+        openWorkspace();
+        if (button.matches('[role="tab"]')) document.querySelector('#tabs [aria-selected="true"]')?.focus();
+        break;
+      case "open-file":
+        state.computerTab = "files";
+        if (state.selectedFile !== value) {
+          state.selectedFile = value;
+          state.fileRaw = false;
+        }
+        openWorkspace();
+        break;
+      case "toggle-raw":
+        state.fileRaw = !state.fileRaw;
+        void loadSelectedFile(true);
+        paintFiles(true);
+        break;
+      case "download-file": {
+        try {
+          const response = await fetch("/v1" + labPath(state.labId) + "/files/" + encodePath(value), {
+            headers: {Authorization: "Bearer " + factoryToken}
+          });
+          if (!response.ok) throw new Error("Could not download file (" + response.status + ")");
+          const blob = await response.blob();
+          const link = document.createElement("a");
+          link.href = URL.createObjectURL(blob);
+          link.download = value.split("/").pop() || "file";
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(link.href), 1500);
+        } catch (error) { say(error.message, true); }
+        break;
+      }
+      case "open-app":
+        state.computerTab = "apps";
+        state.appName = value;
+        openWorkspace();
+        if (value === "+") document.querySelector("#computer-body input")?.focus();
+        break;
+      case "preview": {
         const url = safeUrl(value);
         if (!url) break;
-        state.artifact = {url, title:artifactTitle(url)};
-        state.tab = "!artifact";
+        state.preview = {url, title: artifactTitle(url)};
+        state.computerTab = "apps";
+        state.appName = "!preview";
         openWorkspace();
         break;
       }
-      case "dismiss-artifact": state.artifact = null; state.tab = "home"; paintModule(); break;
-      case "tab":
-        state.tab = value;
-        openWorkspace();
-        if (button.matches('[role="tab"]')) document.querySelector('#tabs [aria-selected="true"]')?.focus();
-        else if (value === "+") document.querySelector("#module input")?.focus();
+      case "dismiss-preview":
+        state.preview = null;
+        state.appName = "home";
+        paintComputer();
         break;
-      case "reload": paintModule(true); break;
+      case "reload":
+        await load(false, state.version);
+        paintComputer(true);
+        break;
       case "rm": {
         const lab = state.labId;
         await mutate(labPath(lab) + "/modules/" + id(value), "DELETE", undefined, lf("module","rm","--lab",lab,"--",value));
@@ -1181,7 +1658,7 @@ summary{cursor:pointer}
 
   function openWorkspace() {
     if (state.paneClosed) document.querySelector('[data-action="pane"]').click();
-    paintModule();
+    paintComputer();
     if (matchMedia("(max-width: 830px)").matches) document.querySelector("#workspace").scrollIntoView({block:"nearest"});
   }
 
@@ -1197,7 +1674,10 @@ summary{cursor:pointer}
     document.documentElement.dataset.dev = String(state.dev);
     developer.setAttribute("aria-pressed", String(state.dev));
     if (state.dev) view.querySelectorAll("form[data-form]").forEach(updateForm);
-    if (state.labId && state.snapshot) paintEvents();
+    if (state.labId && state.snapshot) {
+      paintEvents();
+      paintComputer();
+    }
   }
   developer.addEventListener("click", () => {
     state.dev = !state.dev;

@@ -121,6 +121,9 @@ def test_scoped_tokens_work_with_own_lab_and_cannot_write_factory_resources(api)
         ("GET", path2 + "/usage", None),
         ("GET", path2 + "/agents", None),
         ("GET", path2 + "/modules", None),
+        ("GET", path2 + "/files", None),
+        ("GET", path2 + "/files/docs/LF.md", None),
+        ("GET", path2 + "/activity", None),
         ("GET", f"/v1/agents/{pi2}/events", None),
         ("GET", f"/labs/{lab2}/m/home/", None),
         ("POST", f"/v1/agents/{pi2}/messages", {"body": "out of scope"}),
@@ -220,6 +223,51 @@ def test_workspace_static_modules_transcripts_and_messages(api, tmp_path):
     assert client.get(events, headers=bearer(app.state.tokens.issue_agent(lab_id, pi))).status_code == 401
 
 
+def test_workspace_files_and_activity_endpoints(api, tmp_path):
+    client, _, factory = api
+    lab = make_lab(client, factory)
+    lab_id = lab["id"]
+    workspace = Workspace(lab["workspace_path"])
+    (workspace.path / "notes.md").write_text("# Lab notes\n", encoding="utf-8")
+    (workspace.path / "chart.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'></svg>", encoding="utf-8")
+    (workspace.path / "page.html").write_text("<h1>Preview</h1>", encoding="utf-8")
+    outside = tmp_path / "outside.txt"
+    outside.write_text("nope", encoding="utf-8")
+    (workspace.path / "escape.txt").symlink_to(outside)
+    workspace.commit("Add notes and chart")
+
+    listing = client.get(f"/v1/labs/{lab_id}/files", headers=factory)
+    assert listing.status_code == 200
+    paths = {item["path"] for item in listing.json()}
+    assert {"notes.md", "chart.svg", "page.html", "modules/home/index.html"} <= paths
+    assert "escape.txt" not in paths
+
+    md = client.get(f"/v1/labs/{lab_id}/files/notes.md", headers=factory)
+    assert md.status_code == 200
+    assert md.text == "# Lab notes\n"
+    assert md.headers["x-content-type-options"] == "nosniff"
+    assert md.headers["cache-control"] == "no-store"
+
+    html = client.get(f"/v1/labs/{lab_id}/files/page.html", headers=factory)
+    assert html.status_code == 200
+    assert "sandbox allow-scripts" in html.headers["content-security-policy"]
+
+    svg = client.get(f"/v1/labs/{lab_id}/files/chart.svg", headers=factory)
+    assert svg.status_code == 200
+    assert svg.headers["content-security-policy"] == "sandbox; frame-ancestors 'self'"
+
+    assert client.get(f"/v1/labs/{lab_id}/files/missing.txt", headers=factory).status_code == 404
+    assert client.get(f"/v1/labs/{lab_id}/files/escape.txt", headers=factory).status_code == 400
+    assert client.get(f"/v1/labs/{lab_id}/files/.git/HEAD", headers=factory).status_code == 400
+    assert client.get(f"/v1/labs/{lab_id}/files/%2e%2e/outside.txt", headers=factory).status_code == 400
+
+    activity = client.get(f"/v1/labs/{lab_id}/activity?limit=5", headers=factory)
+    assert activity.status_code == 200
+    commits = activity.json()
+    assert commits[0]["subject"] == "Add notes and chart"
+    assert any(f["path"] == "notes.md" for f in commits[0]["files"])
+
+
 @pytest.fixture
 def live_api(tmp_path, monkeypatch):
     sock = socket.socket()
@@ -302,6 +350,12 @@ def test_cli_commands_against_live_server(live_api, monkeypatch):
     assert run("module", "ls")[0]["name"] == "home"
     assert run("module", "add", "links", "--kind", "url", "--source", "https://example.com")["name"] == "links"
     assert run("module", "rm", "links")["removed"]
+    listed_files = run("files", "ls")
+    assert any(item["path"] == "docs/LF.md" for item in listed_files)
+    assert "# Lab Factory CLI" in run("files", "cat", "docs/LF.md", as_json=False)
+    assert run("files", "cat", "docs/LF.md")["path"] == "docs/LF.md"
+    commits = run("activity")
+    assert commits and commits[0]["subject"] == "Initialize Lab workspace"
     requested = run("request", "budget", "compute", "3", "--reason", "Another batch")
     assert run("request", "ls")[0]["id"] == requested["id"]
     denied = run("request", "budget", "compute", "5", "--reason", "Larger batch")

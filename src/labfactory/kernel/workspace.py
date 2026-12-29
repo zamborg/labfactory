@@ -123,3 +123,92 @@ class Workspace:
         if not (path / "module.toml").is_file():
             raise FileNotFoundError(name)
         shutil.rmtree(path)
+
+    @staticmethod
+    def _file_kind(path: Path) -> str:
+        ext = path.suffix.lower()
+        if ext in {".md", ".markdown"}:
+            return "markdown"
+        if ext in {".html", ".htm"}:
+            return "html"
+        if ext in {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"}:
+            return "image"
+        if ext in {
+            ".txt", ".py", ".js", ".ts", ".jsx", ".tsx", ".json", ".jsonl", ".toml", ".yaml", ".yml",
+            ".csv", ".tsv", ".sh", ".bash", ".css", ".sql", ".xml", ".ini", ".cfg", ".log", ".env",
+            ".rs", ".go", ".c", ".h", ".cpp", ".java", ".rb", ".r", ".tex", ".bib",
+        } or path.name in {"Makefile", "Dockerfile", "README", "LICENSE"}:
+            return "text"
+        return "binary"
+
+    def list_files(self):
+        items = []
+        for item in sorted(self.path.rglob("*")):
+            rel = item.relative_to(self.path)
+            if ".git" in rel.parts or item.name == ".gitkeep":
+                continue
+            try:
+                resolved = item.resolve()
+                if not resolved.is_relative_to(self.path) or not resolved.is_file():
+                    continue
+                stat = resolved.stat()
+            except OSError:
+                continue
+            items.append({
+                "path": rel.as_posix(),
+                "size": stat.st_size,
+                "mtime": stat.st_mtime_ns,
+                "kind": self._file_kind(item),
+            })
+        return items
+
+    def read_file(self, rel_path: str) -> Path:
+        if not rel_path or "\x00" in rel_path:
+            raise ValueError("Invalid file path")
+        relative = Path(rel_path)
+        if relative.is_absolute() or ".." in relative.parts or ".git" in relative.parts:
+            raise ValueError("Invalid file path")
+        target = self.path / relative
+        resolved = target.resolve()
+        if not resolved.is_relative_to(self.path):
+            raise ValueError("Path escapes workspace")
+        if ".git" in resolved.relative_to(self.path).parts:
+            raise ValueError("Cannot access git internals")
+        if not resolved.is_file():
+            raise FileNotFoundError(rel_path)
+        return resolved
+
+    def activity(self, limit: int = 30):
+        limit = max(1, min(int(limit), 100))
+        try:
+            raw = self._git("log", f"-n{limit}", "--format=%x1e%H%x1f%ct%x1f%s", "--numstat")
+        except subprocess.CalledProcessError:
+            return []
+        commits = []
+        for block in raw.split("\x1e"):
+            block = block.strip()
+            if not block:
+                continue
+            lines = block.splitlines()
+            parts = lines[0].split("\x1f", 2)
+            if len(parts) != 3:
+                continue
+            full_hash, ts, subject = parts
+            files = []
+            for stat_line in lines[1:]:
+                cols = stat_line.split("\t", 2)
+                if len(cols) == 3:
+                    added, removed, filepath = cols
+                    files.append({
+                        "path": filepath,
+                        "added": None if added == "-" else int(added),
+                        "removed": None if removed == "-" else int(removed),
+                    })
+            commits.append({
+                "hash": full_hash[:12],
+                "full_hash": full_hash,
+                "timestamp": int(ts),
+                "subject": subject,
+                "files": files,
+            })
+        return commits

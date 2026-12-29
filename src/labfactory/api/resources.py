@@ -360,6 +360,42 @@ async def remove_module(lab_id: str, name: str, db=Depends(store), scope=Depends
     return {"name": name, "removed": True}
 
 
+@api.get(routes.FILES)
+async def list_files(lab_id: str, db=Depends(store), scope=Depends(authenticate)):
+    lab = _lab(db, scope, lab_id)
+    return Workspace(lab["workspace_path"]).list_files()
+
+
+@api.get(routes.FILE)
+async def read_file(lab_id: str, path: str, db=Depends(store), scope=Depends(authenticate)):
+    lab = _lab(db, scope, lab_id)
+    try:
+        file = Workspace(lab["workspace_path"]).read_file(path)
+    except FileNotFoundError:
+        raise HTTPException(404, "File not found") from None
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from None
+    headers = {
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff",
+    }
+    ext = file.suffix.lower()
+    if ext in {".html", ".htm"}:
+        headers["Content-Security-Policy"] = (
+            "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; frame-ancestors 'self'"
+        )
+    elif ext == ".svg":
+        headers["Content-Security-Policy"] = "sandbox; frame-ancestors 'self'"
+    return FileResponse(file, headers=headers)
+
+
+@api.get(routes.ACTIVITY)
+async def list_activity(lab_id: str, limit: int = 30, db=Depends(store), scope=Depends(authenticate)):
+    lab = _lab(db, scope, lab_id)
+    return Workspace(lab["workspace_path"]).activity(limit=limit)
+
+
 @api.get(routes.REQUESTS)
 async def list_requests(db=Depends(store), scope=Depends(authenticate)):
     if scope.kind == "factory":

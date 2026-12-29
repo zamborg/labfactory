@@ -65,3 +65,34 @@ def test_workspace_modules_validate_kind_and_protect_home(factory):
     broken.mkdir()
     (broken / "module.toml").write_text("bad = [toml", encoding="utf-8")
     assert [m["name"] for m in workspace.modules()] == ["home"]
+
+
+def test_workspace_files_and_activity_with_traversal_protection(factory, tmp_path):
+    _, workspace = factory
+    (workspace.path / "report.md").write_text("# Results\n\nLoss dropped.\n", encoding="utf-8")
+    (workspace.path / "plot.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    (workspace.path / "data.bin").write_bytes(b"\x00\x01\x02")
+    outside = tmp_path / "secret.txt"
+    outside.write_text("outside", encoding="utf-8")
+    (workspace.path / "escape.txt").symlink_to(outside)
+    workspace.commit("Add report and plot")
+
+    files = {item["path"]: item for item in workspace.list_files()}
+    assert "report.md" in files and files["report.md"]["kind"] == "markdown"
+    assert "plot.png" in files and files["plot.png"]["kind"] == "image"
+    assert "data.bin" in files and files["data.bin"]["kind"] == "binary"
+    assert "modules/home/index.html" in files and files["modules/home/index.html"]["kind"] == "html"
+    assert "escape.txt" not in files
+    assert not any(path.startswith(".git") or path.endswith(".gitkeep") for path in files)
+
+    assert workspace.read_file("report.md").read_text(encoding="utf-8").startswith("# Results")
+    with pytest.raises(FileNotFoundError):
+        workspace.read_file("missing.md")
+    for bad in ("../secret.txt", "/etc/passwd", ".git/HEAD", "escape.txt", "", "a\x00b"):
+        with pytest.raises(ValueError):
+            workspace.read_file(bad)
+
+    commits = workspace.activity(limit=10)
+    assert commits[0]["subject"] == "Add report and plot"
+    assert len(commits[0]["hash"]) == 12
+    assert any(entry["path"] == "report.md" and entry["added"] == 3 for entry in commits[0]["files"])

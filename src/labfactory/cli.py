@@ -2,6 +2,7 @@ import json
 import os
 import re
 from pathlib import Path
+from urllib.parse import quote
 
 import click
 import httpx
@@ -48,7 +49,7 @@ def _agent(value):
     return _id(value, "LF_AGENT_ID")
 
 
-def _request(method, path, **kwargs):
+def _request(method, path, *, raw=False, **kwargs):
     headers = {"Authorization": f"Bearer {_token()}"}
     try:
         with httpx.Client(base_url=_api_url(), headers=headers, timeout=10) as client:
@@ -63,7 +64,7 @@ def _request(method, path, **kwargs):
         if isinstance(reason, list):
             reason = "; ".join(f"{'.'.join(map(str, issue['loc']))}: {issue['msg']}" for issue in reason)
         raise click.ClickException(f"HTTP {response.status_code}: {reason}")
-    return response.json()
+    return response.content if raw else response.json()
 
 
 def _human(data, indent=""):
@@ -398,6 +399,42 @@ def module_add(name, title, kind, source, description, lab_id, as_json):
 @_json_option
 def module_rm(name, lab_id, as_json):
     _call(as_json, "DELETE", routes.MODULE.format(lab_id=_lab(lab_id), name=_id(name, "")))
+
+
+@main.group()
+def files():
+    """Browse files on the Lab workspace computer."""
+
+
+@files.command("ls")
+@click.argument("lab_id", required=False)
+@_json_option
+def files_ls(lab_id, as_json):
+    """List files in the Lab workspace."""
+    _call(as_json, "GET", routes.FILES.format(lab_id=_lab(lab_id)))
+
+
+@files.command("cat")
+@click.argument("path")
+@_lab_option
+@_json_option
+def files_cat(path, lab_id, as_json):
+    """Read a file from the Lab workspace."""
+    encoded = "/".join(quote(part, safe="") for part in path.split("/"))
+    content = _request("GET", routes.FILES.format(lab_id=_lab(lab_id)) + "/" + encoded, raw=True)
+    if as_json or click.get_current_context().find_root().params["root_json"]:
+        _print({"path": path, "content": content.decode("utf-8", errors="replace")}, True)
+    else:
+        click.echo(content.decode("utf-8", errors="replace"), nl=False)
+
+
+@main.command()
+@click.argument("lab_id", required=False)
+@click.option("--limit", default=30, type=click.IntRange(1, 100), show_default=True)
+@_json_option
+def activity(lab_id, limit, as_json):
+    """Show recent git commits on the Lab workspace."""
+    _call(as_json, "GET", routes.ACTIVITY.format(lab_id=_lab(lab_id)), params={"limit": limit})
 
 
 @main.group("request")
